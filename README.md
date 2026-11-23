@@ -1,0 +1,243 @@
+# SmashZone – Badminton Store
+
+## Kiến trúc
+
+React quản lý giao diện và điều hướng. Express cung cấp REST API dưới `/api` và sẽ là nơi thực thi xác thực, phân quyền, giá và tồn kho. Prisma kết nối PostgreSQL. Cloudinary sẽ lưu ảnh sản phẩm, còn PostgreSQL lưu URL và mã ảnh. Trong môi trường phát triển, Vite chuyển tiếp `/api` đến Express.
+
+```text
+smashzone/
+├── client/
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/{common,layout,products,cart}/
+│   │   ├── pages/{public,auth,user,admin}/
+│   │   ├── contexts/
+│   │   ├── hooks/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── utils/
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   ├── package.json
+│   └── vite.config.js
+├── server/
+│   ├── prisma/{schema.prisma,seed.js,migrations/}
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── validators/
+│   │   ├── utils/
+│   │   ├── app.js
+│   │   └── server.js
+│   └── package.json
+└── package.json
+```
+
+Cây trên là cấu trúc dự kiến. Phase 1 tạo các thư mục đã có mã nguồn.
+
+## Thiết kế PostgreSQL
+
+| Model | Trường và quan hệ chính |
+| --- | --- |
+| User | id, name, email unique, passwordHash, phone, role, isActive, createdAt, updatedAt |
+| Category | id, name, slug unique, description |
+| Brand | id, name, slug unique, logoUrl |
+| Product | id, name, slug unique, description, price, originalPrice, stock, specifications, categoryId, brandId, isActive, createdAt, updatedAt |
+| ProductVariant | id, productId, sku unique, options, stock, isActive |
+| ProductImage | id, productId, imageUrl, publicId, sortOrder |
+| Cart | id, userId unique, createdAt |
+| CartItem | id, cartId, productId, variantId tùy chọn, quantity |
+| Order | id, userId, orderCode unique, recipientName, phone, shippingAddress, province, note, subtotal, shippingFee, totalAmount, status, paymentMethod, paymentStatus, createdAt, updatedAt |
+| OrderItem | id, orderId, productId, variantId tùy chọn, productName, variantLabel, unitPrice, quantity, subtotal |
+| PasswordResetToken | id, userId, tokenHash unique, expiresAt, usedAt |
+
+Dùng khóa ngoại cho các quan hệ, `Decimal(14,2)` cho giá, enum cho vai trò và trạng thái. Tạo index cho sản phẩm theo danh mục, thương hiệu và thời gian tạo, đơn theo người dùng và thời gian tạo, đơn theo trạng thái, và ảnh theo sản phẩm và thứ tự. Migration sẽ đặt unique index riêng cho dòng giỏ có và không có biến thể để xử lý đúng giá trị NULL của PostgreSQL.
+
+Checkout sẽ dùng transaction để đọc giá, giảm tồn với điều kiện tồn đủ, tạo đơn và xóa các dòng đã mua. Đơn hàng lưu tên, biến thể và giá tại thời điểm mua. Hủy đơn sẽ cập nhật trạng thái có điều kiện và hoàn tồn trong cùng transaction.
+
+## Trang và component
+
+| Khu vực | Trang | Component dự kiến |
+| --- | --- | --- |
+| Cửa hàng | `/`, `/products`, `/products/:slug`, `/categories/:slug`, `/brands`, `/about`, `/contact` | Header, Footer, SearchForm, Hero, CategoryGrid, ProductCard, ProductFilters, Pagination, ProductGallery |
+| Mua hàng | `/cart`, `/checkout` | CartItem, QuantityInput, OrderSummary, CheckoutForm |
+| Tài khoản | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/account`, `/account/orders`, `/account/orders/:id`, `/account/settings` | AuthForm, ProtectedRoute, ProfileForm, OrderList, OrderStatus |
+| Quản trị | `/admin`, `/admin/products`, `/admin/products/new`, `/admin/products/:id/edit`, `/admin/orders`, `/admin/users`, `/admin/categories`, `/admin/brands` | AdminRoute, AdminLayout, DashboardStats, RevenueChart, ProductForm, ImageUploader, OrderTable, UserTable |
+| Dùng chung | Tất cả | Skeleton, Toast, EmptyState, ConfirmDialog |
+
+## Kế hoạch triển khai
+
+1. **Setup** — Tạo npm workspaces, React/Vite/Tailwind, Express, layout, routing và API health.
+2. **Giao diện** — Hoàn thiện các màn hình bằng dữ liệu mẫu, Axios, Context, React Hook Form và Zod.
+3. **Cơ sở dữ liệu** — Tạo Prisma schema, migration, seed 20+ sản phẩm và script khởi tạo admin từ biến môi trường.
+4. **Backend** — Hoàn thiện REST API, JWT qua cookie HttpOnly, bcrypt, giới hạn đăng nhập, kiểm tra CSRF, Multer và Cloudinary.
+5. **Tích hợp** — Kết nối API thật, đồng bộ giỏ, checkout COD, bảo vệ trang tài khoản và quản trị.
+6. **Kiểm thử và triển khai** — Kiểm thử auth, đơn hàng và tồn kho trên PostgreSQL. Triển khai Vercel, Render và Neon, rồi kiểm tra luồng mua hàng trên môi trường triển khai.
+
+## Chạy trong VS Code
+
+Dùng Node.js 22.12 trở lên. Mở terminal tại thư mục chứa README rồi chạy:
+
+```powershell
+npm install
+npm run dev
+```
+
+- Giao diện: mở URL `Local` do Vite in trong terminal. Mặc định là http://localhost:5173. Nếu cổng này đang bận, Vite sẽ chọn cổng trống tiếp theo.
+- API trực tiếp: http://localhost:4000/api/health
+- API qua Vite: thêm `/api/health` vào URL `Local` của Vite.
+
+`npm run build` tạo bản dựng frontend tại `client/dist`. Dự án chạy với cấu hình mặc định. Nếu cần đổi cổng API, sao chép `server/.env.example` thành `server/.env` và cập nhật `client/.env` dựa trên mẫu tương ứng.
+
+## Mã nguồn Phase 1
+
+- `client/src/App.jsx` khai báo các route.
+- `client/src/components/layout/StoreLayout.jsx` chứa header sticky, tìm kiếm và footer dùng chung.
+- `client/src/services/api.js` là Axios client với cấu hình gửi cookie.
+- `client/vite.config.js` cấu hình Tailwind và proxy API.
+- `server/src/app.js` cấu hình middleware và phản hồi JSON.
+- `server/src/server.js` lắng nghe cổng từ môi trường.
+
+## Phase 2 – Giao diện mẫu ban đầu
+
+- `client/src/pages/public/` có trang chủ, danh mục, chi tiết sản phẩm, giỏ hàng và đặt hàng COD.
+- `client/src/pages/auth/`, `client/src/pages/user/` và `client/src/pages/admin/` chứa biểu mẫu tài khoản, đơn hàng và màn hình quản trị.
+- `client/src/contexts/` quản lý tài khoản và giỏ hàng bằng React Context. Phase 5 chuyển các context sang dùng cookie phiên và API thật.
+- Ảnh trong `client/public/images/` được tạo bằng ImageGen và dùng để minh họa nhóm sản phẩm. Dữ liệu mẫu hiện được nạp qua seed PostgreSQL của Phase 3.
+- React Hook Form và Zod kiểm tra biểu mẫu đăng ký, đăng nhập, đặt hàng, hồ sơ và chỉnh sửa sản phẩm.
+
+Phase 2 từng lưu tài khoản, sản phẩm và đơn demo dưới khóa `smashzone.phase2.v1` trong trình duyệt. Dữ liệu đó vẫn nằm ở origin cũ và cần nhập lại nếu muốn chuyển vào PostgreSQL.
+
+## Phase 3 – Cơ sở dữ liệu
+
+- `server/prisma/schema.prisma` định nghĩa các model, quan hệ, chỉ mục và enum. Sản phẩm đơn dùng `Product.stock`. Sản phẩm có biến thể lưu tồn kho ở từng `ProductVariant`; tồn hiển thị là tổng tồn của các biến thể đang bán.
+- `server/prisma/migrations/` tạo bảng và thêm các ràng buộc SQL cho giỏ hàng, số lượng và tiền. Khóa ngoại ghép đảm bảo biến thể trên dòng giỏ hoặc dòng đơn thuộc đúng sản phẩm.
+- `server/prisma/seed.js` tạo 21 sản phẩm, 7 danh mục, 5 thương hiệu, ảnh minh họa và biến thể. Seed dựa vào slug để có thể chạy lại mà giữ giá và tồn kho hiện có của các bản ghi cùng slug. Chạy seed trên cơ sở dữ liệu phát triển hoặc thử nghiệm.
+- `server/src/config/prisma.js` cung cấp Prisma Client dùng chung cho script và API sắp triển khai. `server/prisma/create-admin.js` tạo quản trị viên bằng bcrypt và báo lỗi nếu email đã tồn tại.
+
+### Kết nối và migration
+
+Tạo database `smashzone` trên PostgreSQL cục bộ hoặc dùng database phát triển riêng trên Neon. Sao chép file cấu hình mẫu nếu chưa có `server/.env`:
+
+```powershell
+if (!(Test-Path server/.env)) { Copy-Item server/.env.example server/.env }
+```
+
+Điền `DATABASE_URL` trong `server/.env`, theo dạng `postgresql://USER:PASSWORD@localhost:5432/smashzone?schema=public` cho PostgreSQL cục bộ. Với Neon, sao chép chuỗi kết nối từ **Connect** và giữ tham số SSL trong URL. Xem [hướng dẫn kết nối Prisma của Neon](https://neon.com/blog/better-postgres-with-prisma-experience).
+
+Từ thư mục gốc dự án, chạy:
+
+```powershell
+npm install
+npm run db:validate -w server
+npm run db:generate -w server
+npm run db:migrate -w server
+npm run db:seed -w server
+npm run db:status -w server
+```
+
+`db:migrate` áp dụng migration đã lưu. Khi thay đổi schema trong môi trường phát triển, chạy `npm run db:migrate:dev -w server -- --name ten_thay_doi` để tạo migration mới. Prisma có thể cần quyền tạo shadow database khi chạy lệnh này. Xem [tài liệu Prisma Migrate](https://docs.prisma.io/docs/orm/v6/prisma-migrate/getting-started).
+
+### Tạo tài khoản quản trị
+
+Điền `ADMIN_NAME` và `ADMIN_EMAIL` trong `server/.env`. Từ PowerShell, nhập mật khẩu bằng lời nhắc ẩn:
+
+```powershell
+$smashzoneAdminSecret = Read-Host 'Mật khẩu admin' -AsSecureString
+try {
+  $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $smashzoneAdminSecret).Password
+  npm run db:admin -w server
+} finally {
+  Remove-Item Env:ADMIN_PASSWORD -ErrorAction SilentlyContinue
+  $smashzoneAdminSecret.Dispose()
+}
+```
+
+Mật khẩu cần ít nhất 12 ký tự và tối đa 72 byte UTF-8. Lệnh tạo admin chỉ thêm tài khoản mới. Sau khi tạo thành công, dùng email và mật khẩu đó tại `/login`.
+
+## Phase 4 – REST API
+
+Các route nằm trong `server/src/routes/`. `server/src/validators/` kiểm tra dữ liệu đầu vào bằng Zod. `server/src/services/` chứa nghiệp vụ phiên đăng nhập, danh mục, giỏ và đơn hàng. Migration Phase 4 bổ sung bảng phiên, thời điểm giao hàng và số lượng đã bán.
+
+| Nhóm | Endpoint dưới `/api` |
+| --- | --- |
+| Xác thực | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`; `GET /auth/me`, `PATCH /auth/me`, `PATCH /auth/change-password` |
+| Danh mục công khai | `GET /products`, `/products/:slug`, `/categories`, `/brands` |
+| Giỏ hàng | `GET /cart`, `POST /cart/items`, `POST /cart/merge`, `PATCH` và `DELETE /cart/items/:id` |
+| Đơn của tài khoản | `POST /orders`, `GET /orders/my-orders`, `GET /orders/:id`, `PATCH /orders/:id/cancel` |
+| Quản trị danh mục | `POST /products`, `/categories`, `/brands`; `PATCH` và `DELETE` với `/:id`; `GET /admin/products` và `/admin/products/:id` |
+| Quản trị cửa hàng | `GET /admin/dashboard`, `/admin/orders`, `/admin/orders/:id`, `/admin/users`, `/admin/users/:id`; `PATCH /admin/orders/:id/status`, `/admin/users/:id/status`; `POST /admin/uploads/images` |
+
+- Thành công trả `{ success: true, data }`. Các danh sách phân trang có thêm `meta`; dùng `page` và `limit`. Giá và tổng tiền trả về dạng chuỗi để giữ độ chính xác Decimal.
+- Sau đăng nhập, giữ cookie HttpOnly bằng `withCredentials: true` hoặc cookie jar. Gửi header `X-SmashZone-Request: 1` trên mọi yêu cầu thay đổi dữ liệu, kể cả đăng nhập và đăng xuất. Production kiểm tra origin theo `CLIENT_URL`.
+- Danh sách sản phẩm nhận `q`, `category`, `brand`, `min`, `max`, `stock` và `sort`. Bộ lọc danh mục và thương hiệu chấp nhận ID hoặc slug. `stock` nhận `available` hoặc `soldout`; `sort` nhận `newest`, `popular`, `price-asc` hoặc `price-desc`.
+- Gửi `{ productId, variantId, quantity }` để thêm hàng. Bỏ `variantId` với sản phẩm đơn. Checkout lấy toàn bộ giỏ hiện tại, nhận thông tin giao hàng và chỉ hỗ trợ `COD`. Server đọc lại giá và tồn kho trong transaction. Đơn được chụp giá và tên tại thời điểm mua.
+- Đơn đi qua `PENDING → CONFIRMED → SHIPPING → DELIVERED`. Có thể hủy trước khi giao và kho được hoàn một lần trong cùng transaction. Khi giao xong, đơn COD chuyển sang `PAID`.
+- Upload dùng `multipart/form-data`, trường `images`, tối đa 8 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 5 MiB. Dùng các cặp `imageUrl` và `publicId` trả về khi tạo hoặc cập nhật sản phẩm.
+
+### Chạy và kiểm thử Phase 4
+
+Cập nhật `server/.env` dựa trên mẫu. Cần `DATABASE_URL` và `JWT_SECRET` ngẫu nhiên dài ít nhất 32 byte. SMTP và Cloudinary chỉ cần cho tính năng tương ứng. Với SMTP, đặt `PASSWORD_RESET_URL` trỏ tới trang đặt lại mật khẩu của frontend khi tích hợp. Với frontend và API chạy trên hai site khác nhau qua HTTPS, đặt `COOKIE_CROSS_SITE=true` và khai báo origin frontend chính xác trong `CLIENT_URL`. Trình duyệt có thể chặn cookie bên thứ ba, nên triển khai cùng site hoặc qua proxy cùng origin khi khả thi.
+
+```powershell
+npm install
+npm run db:generate -w server
+npm run db:migrate -w server
+npm run dev
+```
+
+Trên Windows, nếu Prisma báo `EPERM` khi sinh client, dừng tiến trình dev đang dùng Prisma rồi chạy lại lệnh. Dùng `GET /api/health` để kiểm tra Express và `GET /api/products` để kiểm tra truy vấn PostgreSQL.
+
+Để chạy kiểm thử tích hợp, đặt `TEST_DATABASE_URL` trỏ tới PostgreSQL thử nghiệm với quyền tạo schema rồi chạy `npm test -w server`. Bộ kiểm thử tạo schema riêng, áp dụng migration và dọn schema sau khi chạy. Nó kiểm tra phiên đăng nhập, CSRF, phân quyền, CRUD sản phẩm, giỏ, checkout cạnh tranh và hoàn tồn.
+
+## Phase 5 – Kết nối React với API thật
+
+`client/src/services/api.js` cấu hình Axios gửi cookie và header CSRF. `client/src/hooks/useResource.js` tải dữ liệu theo trang, hủy yêu cầu cũ khi người dùng đổi bộ lọc và cung cấp thao tác thử lại. React Context đọc phiên từ `/auth/me`; quyền quản trị được kiểm tra lại tại API.
+
+Mở terminal tại thư mục gốc. Dừng các phiên dev đang chạy trước khi sinh Prisma Client trên Windows. Cần có `DATABASE_URL` và `JWT_SECRET` trong `server/.env`.
+
+```powershell
+npm install
+npm run db:generate -w server
+npm run db:migrate -w server
+npm run dev
+```
+
+1. Mở URL **Local** do Vite in ra. Đăng nhập bằng email và mật khẩu đã tạo theo mục **Tạo tài khoản quản trị**. Tài khoản admin được đưa đến `/admin`.
+2. Mở **Quản trị → Sản phẩm → Thêm sản phẩm**, nhập thông tin và bấm **Lưu sản phẩm**. Thông số dùng mỗi dòng `Tên = Giá trị`. Sản phẩm, giá, tồn kho và biến thể được lưu trong PostgreSQL và vẫn hiện sau khi tải lại hoặc khởi động lại.
+3. Đăng xuất, chọn sản phẩm và thêm vào giỏ. Sau khi đăng nhập hoặc đăng ký, giỏ khách được đồng bộ vào giỏ tài khoản. Migration Phase 5 lưu mã đồng bộ để một lần gửi lại cùng giỏ khách không cộng số lượng hai lần.
+4. Đặt đơn COD bằng thông tin mẫu trên database thử nghiệm, kiểm tra trạng thái trong **Tài khoản → Đơn hàng**, rồi vào quản trị để cập nhật đơn.
+
+Nếu SMTP đã cấu hình, đặt `PASSWORD_RESET_URL` trỏ tới `/reset-password` trên origin frontend. Upload ảnh qua file dùng cấu hình Cloudinary. Có thể nhập URL ảnh HTTPS trực tiếp khi chỉnh sửa sản phẩm.
+
+## Phase 6 – Kiểm thử và triển khai
+
+Trong **Quản trị → Đơn hàng**, admin có thể bấm **Xác nhận đơn** ngay trên dòng có trạng thái **Chờ xác nhận** hoặc trong chi tiết đơn. Khách đặt đơn COD và có thể xem trạng thái trong **Tài khoản → Đơn hàng**. API chỉ cho admin chuyển sang **Đã xác nhận**. Đơn đã xác nhận chuyển tiếp sang **Đang giao**, sau đó **Đã giao**.
+
+### GitHub
+
+Đưa mã nguồn lên repo GitHub của bạn. Giữ các tệp `.env` và `.env.*` chứa thông tin riêng trên máy hoặc trong phần biến môi trường của dịch vụ. Đổi mật khẩu Neon hoặc admin nếu đã chia sẻ trước đó. Repo có workflow `.github/workflows/ci.yml` chạy kiểm thử API với PostgreSQL 17 và build frontend.
+
+### Render
+
+Tạo **Blueprint** từ repo ở thư mục gốc. `render.yaml` khai báo dịch vụ Node.js, lệnh sinh Prisma Client, migration và health check. Cung cấp `DATABASE_URL` của Neon và `CLIENT_URL` là origin HTTPS chính thức của Vercel. Có thể cập nhật `CLIENT_URL` và triển khai lại sau khi Vercel cấp domain. Render tự tạo `JWT_SECRET`. Với gói Free, migration chạy trong build. Nếu dùng gói trả phí, có thể chuyển lệnh migration sang pre-deploy. Dùng database Neon dành cho môi trường công khai và chỉ chạy seed nếu muốn đưa sản phẩm mẫu lên môi trường đó.
+
+Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Kiểm tra `/api/health` và `/api/products?limit=1` trên origin đó. Cloudinary và SMTP là các cấu hình tùy chọn trên Render. Với SMTP, đặt `PASSWORD_RESET_URL` bằng URL HTTPS của trang `/reset-password` trên Vercel.
+
+### Vercel
+
+Import cùng repo, giữ **Root Directory** tại thư mục gốc và chọn Node.js 22.x. Đặt `RENDER_API_ORIGIN` bằng origin Render đã cấp, không thêm `/api`. Giữ `VITE_API_URL=/api` hoặc dùng giá trị mặc định. `vercel.mjs` chuyển `/api/*` đến Render và phục vụ `index.html` khi tải trực tiếp các route React. Frontend và API đi qua cùng origin Vercel trong trình duyệt, nên Render dùng cookie Secure, HttpOnly, SameSite=Lax với `COOKIE_CROSS_SITE=false`. Đặt `CLIENT_URL` trên Render đúng theo URL Vercel mà người dùng mở.
+
+Chạy kiểm tra sau khi cả hai dịch vụ báo deploy thành công:
+
+```powershell
+npm run smoke -- https://ten-cua-hang.vercel.app
+```
+
+Lệnh kiểm tra tải trực tiếp route SPA, asset JavaScript, API qua proxy, danh mục và phiên khách. Trên môi trường thử nghiệm, đăng nhập admin, tạo một sản phẩm, đặt đơn COD bằng tài khoản khách, xác nhận đơn ở trang quản trị rồi kiểm tra trạng thái và tồn kho sau khi tải lại. Dùng SMTP và Cloudinary đã cấu hình để kiểm tra gửi email và tải ảnh nếu bật hai tính năng này.
+
+Tài liệu nền tảng [Vercel](https://vercel.com/docs/project-configuration/vercel-ts) và [Render](https://render.com/docs/blueprint-spec).

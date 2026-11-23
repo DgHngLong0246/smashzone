@@ -1,0 +1,36 @@
+name: SmashZone CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: smashzone
+          POSTGRES_PASSWORD: local_ci_only
+          POSTGRES_DB: smashzone_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U smashzone -d smashzone_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://smashzone:local_ci_only@localhost:5432/smashzone_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate -w server
+      - run: npm test -w server
+      - run: npm run build

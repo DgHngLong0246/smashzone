@@ -1,0 +1,73 @@
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Resource } from '../../components/common/UI.jsx'
+import { Price, ProductGrid, ProductImage } from '../../components/products/ProductCard.jsx'
+import { useCart } from '../../contexts/CartContext.jsx'
+import { useStore } from '../../contexts/StoreContext.jsx'
+import { useResource } from '../../hooks/useResource.js'
+import { selectedStock } from '../../services/guestCart.js'
+import { variantLabel } from '../../utils/format.js'
+
+function Related({ product }) {
+  const request = useResource('/products', { category: product.categoryId, limit: 5 })
+  return <Resource request={request}>{items => {
+    const related = items.filter(item => item.id !== product.id).slice(0, 4)
+    return related.length > 0 && <section className="store-section"><div className="section-heading"><h2>Sản phẩm liên quan</h2></div><ProductGrid items={related} /></section>
+  }}</Resource>
+}
+
+function Detail({ product }) {
+  const { category, brand } = product
+  const [image, setImage] = useState(0)
+  const [variant, setVariant] = useState(product.variants.find(item => item.stock > 0)?.id ?? product.variants[0]?.id ?? '')
+  const [quantity, setQuantity] = useState('1')
+  const { add, lines, pending, loading } = useCart()
+  const { notify } = useStore()
+  const navigate = useNavigate()
+  const inCart = lines.find(line => line.productId === product.id && line.variantId === (variant || null))?.quantity ?? 0
+  const remaining = Math.max(0, Math.min(99, selectedStock(product, variant || null)) - inCart)
+  const disabled = !remaining || pending || loading
+
+  async function purchase(event) {
+    event.preventDefault()
+    const buyNow = event.nativeEvent.submitter?.value === 'buy'
+    try {
+      await add(product, variant || null, Number(quantity))
+      setQuantity('1')
+      if (buyNow) navigate('/checkout')
+    } catch (error) { notify(error.message) }
+  }
+
+  return <section className="wrap page">
+    <p className="breadcrumbs"><Link to="/products">Sản phẩm</Link> / {category && <Link to={'/categories/' + category.slug}>{category.name}</Link>}</p>
+    <div className="detail-grid">
+      <div><div className="detail-photo"><ProductImage product={product} index={image} /></div>
+        {product.images.length > 1 && <div className="thumbs">
+          {product.images.map((item, index) => <button key={item.id} type="button" aria-pressed={image === index} aria-label={'Xem ảnh ' + (index + 1)} onClick={() => setImage(index)}><ProductImage product={product} index={index} /></button>)}
+        </div>}
+      </div>
+      <div className="detail-copy">
+        <p className="product-brand">{brand?.name}</p><h1>{product.name}</h1><Price product={product} />
+        <p>{product.description}</p><p className={product.stock ? 'stock' : 'out-of-stock'}>{product.stock ? `Còn ${product.stock} sản phẩm` : 'Hết hàng'}</p>
+        <form className="form-stack" onSubmit={purchase}>
+          {product.variants.length > 0 && <label className="field">Biến thể<select value={variant} onChange={event => setVariant(event.target.value)}>
+            {product.variants.map(option => <option key={option.id} value={option.id}>{variantLabel(option)}{option.stock ? '' : ' (hết hàng)'}</option>)}
+          </select></label>}
+          <label className="field">Số lượng<input type="number" min="1" max={remaining || 1} required value={quantity} disabled={!remaining} onChange={event => setQuantity(event.target.value)} /></label>
+          <div className="button-row"><button className="solid" disabled={disabled}>Thêm vào giỏ</button><button className="outline" value="buy" disabled={disabled}>Mua ngay</button></div>
+          {product.stock > 0 && !remaining && <p>Biến thể này hết hàng hoặc giỏ đã đạt số lượng tối đa.</p>}
+        </form>
+        {Object.keys(product.specifications ?? {}).length > 0 && <div className="specs"><h2>Thông số kỹ thuật</h2><dl>
+          {Object.entries(product.specifications).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        </dl></div>}
+      </div>
+    </div>
+    <Related product={product} />
+  </section>
+}
+
+export default function ProductDetail() {
+  const { slug } = useParams()
+  const request = useResource('/products/' + encodeURIComponent(slug))
+  return <Resource request={request}>{product => <Detail key={product.id} product={product} />}</Resource>
+}

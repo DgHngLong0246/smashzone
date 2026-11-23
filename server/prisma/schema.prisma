@@ -1,0 +1,217 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPING
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  COD
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id           String               @id @default(cuid())
+  name         String
+  email        String               @unique
+  passwordHash String
+  phone        String?
+  role         Role                 @default(USER)
+  isActive     Boolean              @default(true)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  cart         Cart?
+  orders       Order[]
+  resetTokens  PasswordResetToken[]
+  sessions     Session[]
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+
+  @@index([userId, expiresAt])
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String?
+  products    Product[]
+}
+
+model Brand {
+  id       String    @id @default(cuid())
+  name     String
+  slug     String    @unique
+  logoUrl  String?
+  products Product[]
+}
+
+model Product {
+  id             String           @id @default(cuid())
+  name           String
+  slug           String           @unique
+  description    String
+  price          Decimal          @db.Decimal(14, 2)
+  originalPrice  Decimal?         @db.Decimal(14, 2)
+  // For products with variants, inventory lives on ProductVariant.
+  stock          Int              @default(0)
+  specifications Json?
+  categoryId     String
+  category       Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brandId        String
+  brand          Brand            @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  isActive       Boolean          @default(true)
+  soldCount      Int              @default(0)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  images         ProductImage[]
+  variants       ProductVariant[]
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+
+  @@index([isActive, createdAt])
+  @@index([isActive, soldCount])
+  @@index([categoryId, isActive, createdAt])
+  @@index([brandId, isActive, createdAt])
+}
+
+model ProductVariant {
+  id         String      @id @default(cuid())
+  productId  String
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
+  sku        String      @unique
+  options    Json
+  stock      Int         @default(0)
+  isActive   Boolean     @default(true)
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@unique([productId, id])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  imageUrl  String
+  publicId  String? @unique
+  sortOrder Int     @default(0)
+
+  @@index([productId, sortOrder])
+}
+
+model Cart {
+  id          String             @id @default(cuid())
+  userId      String             @unique
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime           @default(now())
+  items       CartItem[]
+  guestMerges CartMergeReceipt[]
+}
+
+model CartMergeReceipt {
+  cartId  String
+  mergeId String
+  cart    Cart   @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  changes Json
+
+  @@id([cartId, mergeId])
+}
+
+model CartItem {
+  id        String          @id @default(cuid())
+  cartId    String
+  cart      Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId String?
+  variant   ProductVariant? @relation(fields: [productId, variantId], references: [productId, id], onDelete: Restrict)
+  quantity  Int
+
+  // Partial unique indexes for variant and standalone lines are in migration SQL.
+  @@index([cartId])
+  @@index([productId, variantId])
+}
+
+model Order {
+  id              String        @id @default(cuid())
+  userId          String
+  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  orderCode       String        @unique
+  recipientName   String
+  phone           String
+  shippingAddress String
+  province        String
+  note            String?
+  subtotal        Decimal       @db.Decimal(14, 2)
+  shippingFee     Decimal       @db.Decimal(14, 2)
+  totalAmount     Decimal       @db.Decimal(14, 2)
+  status          OrderStatus   @default(PENDING)
+  paymentMethod   PaymentMethod @default(COD)
+  paymentStatus   PaymentStatus @default(PENDING)
+  deliveredAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  items           OrderItem[]
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([status, deliveredAt])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id           String          @id @default(cuid())
+  orderId      String
+  order        Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  productId    String
+  product      Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId    String?
+  variant      ProductVariant? @relation(fields: [productId, variantId], references: [productId, id], onDelete: Restrict)
+  productName  String
+  variantLabel String?
+  unitPrice    Decimal         @db.Decimal(14, 2)
+  quantity     Int
+  subtotal     Decimal         @db.Decimal(14, 2)
+
+  @@index([orderId])
+  @@index([productId, variantId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}

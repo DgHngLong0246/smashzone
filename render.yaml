@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: smashzone-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run db:generate -w server && npm run db:migrate -w server
+    startCommand: npm start -w server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CLIENT_URL
+        sync: false
+      - key: COOKIE_CROSS_SITE
+        value: "false"
+      - key: TRUST_PROXY
+        value: "1"
