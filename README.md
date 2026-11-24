@@ -1,8 +1,10 @@
 # SmashZone – Badminton Store
 
+SmashZone có cửa hàng theo danh mục, lọc thông số cầu lông, giỏ hàng chọn từng dòng, đặt COD và tích hợp VNPAY. Xem [tiến độ triển khai](IMPLEMENTATION_PROGRESS.md), [kết quả kiểm thử](TEST_REPORT.md), [cấu hình VNPAY Sandbox](VNPAY_SETUP.md) và [hướng dẫn triển khai](DEPLOYMENT_GUIDE.md).
+
 ## Kiến trúc
 
-React quản lý giao diện và điều hướng. Express cung cấp REST API dưới `/api` và sẽ là nơi thực thi xác thực, phân quyền, giá và tồn kho. Prisma kết nối PostgreSQL. Cloudinary sẽ lưu ảnh sản phẩm, còn PostgreSQL lưu URL và mã ảnh. Trong môi trường phát triển, Vite chuyển tiếp `/api` đến Express.
+React quản lý giao diện và điều hướng. Express cung cấp REST API dưới `/api` và thực thi xác thực, phân quyền, giá và tồn kho. Prisma kết nối PostgreSQL. Cloudinary lưu tệp ảnh, PostgreSQL lưu URL, mã ảnh, giao dịch và dữ liệu nghiệp vụ. Trong môi trường phát triển, Vite chuyển tiếp `/api` đến Express.
 
 ```text
 smashzone/
@@ -116,7 +118,7 @@ Phase 2 từng lưu tài khoản, sản phẩm và đơn demo dưới khóa `sma
 
 - `server/prisma/schema.prisma` định nghĩa các model, quan hệ, chỉ mục và enum. Sản phẩm đơn dùng `Product.stock`. Sản phẩm có biến thể lưu tồn kho ở từng `ProductVariant`; tồn hiển thị là tổng tồn của các biến thể đang bán.
 - `server/prisma/migrations/` tạo bảng và thêm các ràng buộc SQL cho giỏ hàng, số lượng và tiền. Khóa ngoại ghép đảm bảo biến thể trên dòng giỏ hoặc dòng đơn thuộc đúng sản phẩm.
-- `server/prisma/seed.js` tạo 21 sản phẩm, 7 danh mục, 5 thương hiệu, ảnh minh họa và biến thể. Seed dựa vào slug để có thể chạy lại mà giữ giá và tồn kho hiện có của các bản ghi cùng slug. Chạy seed trên cơ sở dữ liệu phát triển hoặc thử nghiệm.
+- `server/prisma/seed.js` tạo 21 sản phẩm, 8 danh mục, 5 thương hiệu, ảnh minh họa và biến thể. Seed dựa vào slug để có thể chạy lại mà giữ giá và tồn kho hiện có của các bản ghi cùng slug. Chạy seed trên cơ sở dữ liệu phát triển hoặc thử nghiệm.
 - `server/src/config/prisma.js` cung cấp Prisma Client dùng chung cho script và API sắp triển khai. `server/prisma/create-admin.js` tạo quản trị viên bằng bcrypt và báo lỗi nếu email đã tồn tại.
 
 ### Kết nối và migration
@@ -166,16 +168,18 @@ Các route nằm trong `server/src/routes/`. `server/src/validators/` kiểm tra
 | Nhóm | Endpoint dưới `/api` |
 | --- | --- |
 | Xác thực | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`; `GET /auth/me`, `PATCH /auth/me`, `PATCH /auth/change-password` |
-| Danh mục công khai | `GET /products`, `/products/:slug`, `/categories`, `/brands` |
+| Danh mục công khai | `GET /products`, `/products/:slug`, `/categories`, `/categories/:slug/facets`, `/brands` |
 | Giỏ hàng | `GET /cart`, `POST /cart/items`, `POST /cart/merge`, `PATCH` và `DELETE /cart/items/:id` |
-| Đơn của tài khoản | `POST /orders`, `GET /orders/my-orders`, `GET /orders/:id`, `PATCH /orders/:id/cancel` |
+| Đơn của tài khoản | `POST /orders`, `GET /orders/my-orders`, `GET /orders/:id`, `GET /orders/recover/:key`, `PATCH /orders/:id/cancel` |
+| VNPAY | `GET /payments/methods`, `POST /payments/vnpay/:id/create`, `GET /payments/vnpay/return`, `GET /payments/vnpay/ipn` |
+| Tiện ích | `/shopping/addresses`, `/shopping/wishlist`, `/shopping/reviews/:productId`, `/shopping/banners`, `POST /shopping/coupon-preview` |
 | Quản trị danh mục | `POST /products`, `/categories`, `/brands`; `PATCH` và `DELETE` với `/:id`; `GET /admin/products` và `/admin/products/:id` |
 | Quản trị cửa hàng | `GET /admin/dashboard`, `/admin/orders`, `/admin/orders/:id`, `/admin/users`, `/admin/users/:id`; `PATCH /admin/orders/:id/status`, `/admin/users/:id/status`; `POST /admin/uploads/images` |
 
 - Thành công trả `{ success: true, data }`. Các danh sách phân trang có thêm `meta`; dùng `page` và `limit`. Giá và tổng tiền trả về dạng chuỗi để giữ độ chính xác Decimal.
 - Sau đăng nhập, giữ cookie HttpOnly bằng `withCredentials: true` hoặc cookie jar. Gửi header `X-SmashZone-Request: 1` trên mọi yêu cầu thay đổi dữ liệu, kể cả đăng nhập và đăng xuất. Production kiểm tra origin theo `CLIENT_URL`.
-- Danh sách sản phẩm nhận `q`, `category`, `brand`, `min`, `max`, `stock` và `sort`. Bộ lọc danh mục và thương hiệu chấp nhận ID hoặc slug. `stock` nhận `available` hoặc `soldout`; `sort` nhận `newest`, `popular`, `price-asc` hoặc `price-desc`.
-- Gửi `{ productId, variantId, quantity }` để thêm hàng. Bỏ `variantId` với sản phẩm đơn. Checkout lấy toàn bộ giỏ hiện tại, nhận thông tin giao hàng và chỉ hỗ trợ `COD`. Server đọc lại giá và tồn kho trong transaction. Đơn được chụp giá và tên tại thời điểm mua.
+- Danh sách sản phẩm nhận `q`, `category`, `brand`, `min`, `max`, `stock`, `sort`, `promo`, `bundle` và `attrs`. Lấy khóa và giá trị bộ lọc kỹ thuật từ endpoint facets. `attrs` lưu cặp khóa–giá trị dưới dạng query string bên trong tham số.
+- Gửi `{ productId, variantId, quantity }` để thêm hàng. Checkout nhận thông tin giao hàng, `idempotencyKey` dạng UUID, phương thức COD hoặc VNPAY và `itemIds` để đặt từng dòng. Backend tính lại giá và tồn trong transaction. Đơn lưu tên, giá, SKU và tùy chọn lúc mua.
 - Đơn đi qua `PENDING → CONFIRMED → SHIPPING → DELIVERED`. Có thể hủy trước khi giao và kho được hoàn một lần trong cùng transaction. Khi giao xong, đơn COD chuyển sang `PAID`.
 - Upload dùng `multipart/form-data`, trường `images`, tối đa 8 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 5 MiB. Dùng các cặp `imageUrl` và `publicId` trả về khi tạo hoặc cập nhật sản phẩm.
 
@@ -230,7 +234,7 @@ Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Ki�
 
 ### Vercel
 
-Import cùng repo, giữ **Root Directory** tại thư mục gốc và chọn Node.js 22.x. Đặt `RENDER_API_ORIGIN` bằng origin Render đã cấp, không thêm `/api`. Giữ `VITE_API_URL=/api` hoặc dùng giá trị mặc định. `vercel.mjs` chuyển `/api/*` đến Render và phục vụ `index.html` khi tải trực tiếp các route React. Frontend và API đi qua cùng origin Vercel trong trình duyệt, nên Render dùng cookie Secure, HttpOnly, SameSite=Lax với `COOKIE_CROSS_SITE=false`. Đặt `CLIENT_URL` trên Render đúng theo URL Vercel mà người dùng mở.
+Import cùng repo, giữ **Root Directory** tại thư mục gốc và chọn Node.js 22.x. Đặt `SMASHZONE_API_ORIGIN` trên Vercel bằng origin HTTPS của Render, bỏ hậu tố `/api`. `vercel.ts` tạo rewrite API và phục vụ `index.html` cho các route React. Giữ `VITE_API_URL=/api` hoặc dùng giá trị mặc định. Đặt `CLIENT_URL` bằng origin Vercel và `COOKIE_CROSS_SITE=false` trên Render để dùng cookie cùng origin.
 
 Chạy kiểm tra sau khi cả hai dịch vụ báo deploy thành công:
 
@@ -240,4 +244,23 @@ npm run smoke -- https://ten-cua-hang.vercel.app
 
 Lệnh kiểm tra tải trực tiếp route SPA, asset JavaScript, API qua proxy, danh mục và phiên khách. Trên môi trường thử nghiệm, đăng nhập admin, tạo một sản phẩm, đặt đơn COD bằng tài khoản khách, xác nhận đơn ở trang quản trị rồi kiểm tra trạng thái và tồn kho sau khi tải lại. Dùng SMTP và Cloudinary đã cấu hình để kiểm tra gửi email và tải ảnh nếu bật hai tính năng này.
 
-Tài liệu nền tảng [Vercel](https://vercel.com/docs/project-configuration/vercel-ts) và [Render](https://render.com/docs/blueprint-spec).
+Tài liệu nền tảng [Vercel](https://vercel.com/docs/routing/rewrites) và [Render](https://render.com/docs/blueprint-spec).
+
+## Quy trình sau khi nâng cấp
+
+### Chuyển khoản VietQR
+
+Lưu ảnh QR gốc thành `client/public/images/vietqr.png` để thử cục bộ. Trên Render, đặt `VIETQR_IMAGE_URL` bằng URL HTTPS cố định của ảnh gốc. Dùng URL mới nếu đổi tài khoản nhận để các đơn cũ giữ đúng ảnh. Checkout hiển thị phương thức này khi có ảnh cấu hình.
+
+Sau khi đặt đơn, khách thấy mã QR, số tiền và mã đơn dùng làm nội dung chuyển khoản. Trong chi tiết đơn quản trị, đối chiếu sao kê rồi nhập mã giao dịch ngân hàng và bấm **Xác nhận đã nhận tiền**. Đơn đã nhận tiền cần liên hệ cửa hàng để xử lý hoàn tiền.
+
+- Chạy `npm ci`, cấu hình `server/.env` và `client/.env` từ các mẫu. Dùng `npm run db:validate -w server` và `npm run db:generate -w server` để chuẩn bị Prisma Client. Trên Windows, dùng `npm.cmd` khi PowerShell chặn `npm.ps1`.
+- Với DB phát triển hoặc staging, chạy `npm run db:status -w server` rồi `npm run db:migrate -w server` sau khi đã kiểm tra đích kết nối. Seed dùng cho dữ liệu trình diễn. Tạo tài khoản quản trị bằng lệnh đã mô tả ở phần PostgreSQL.
+- Chạy `npm run dev` để phát triển và `npm run lint`, `npm test`, `npm run build`, `npm audit` để kiểm tra. Đưa `TEST_DATABASE_URL` của DB riêng vào biến môi trường tiến trình trước khi chạy test. Bộ test tạo rồi dọn schema có tên ngẫu nhiên.
+- Điền thông tin đã xác nhận của cửa hàng qua nhóm `VITE_STORE_*` và `VITE_POLICY_*`. Các trang chính sách hiển thị thông báo chờ xác nhận khi nội dung còn trống.
+- Quản trị truy cập **Sản phẩm** để tạo SKU, giá riêng, quy tắc căng dây hoặc combo. Danh mục công khai dùng ảnh và trạng thái hiển thị được lưu trong DB. Bộ lọc kỹ thuật lấy giá trị từ thông số và SKU hiện có.
+- Lệnh `npm run images:prune -w server` liệt kê ảnh upload đã quá 48 giờ và đủ điều kiện. Chế độ áp dụng được mô tả trong [hướng dẫn triển khai](DEPLOYMENT_GUIDE.md).
+
+## Tối ưu hiệu năng và giao diện
+
+Xem [kiểm toán](PERFORMANCE_AUDIT.md), [kết quả build](PERFORMANCE_REPORT.md), [thay đổi giao diện](UI_UX_CHANGELOG.md), [báo cáo thử tải](LOAD_TEST_REPORT.md) và [hướng dẫn mở rộng](SCALING_GUIDE.md). Các script k6 dùng biến tiến trình STAGING_URL, ALLOW_STAGING_LOAD và PRODUCT_SLUG của môi trường staging được phép.

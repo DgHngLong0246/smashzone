@@ -22,6 +22,8 @@ enum OrderStatus {
 
 enum PaymentMethod {
   COD
+  VNPAY
+  VIETQR
 }
 
 enum PaymentStatus {
@@ -29,6 +31,8 @@ enum PaymentStatus {
   PAID
   FAILED
   REFUNDED
+  CANCELLED
+  EXPIRED
 }
 
 model User {
@@ -45,6 +49,9 @@ model User {
   orders       Order[]
   resetTokens  PasswordResetToken[]
   sessions     Session[]
+  wishlist     WishlistItem[]
+  addresses    Address[]
+  reviews      Review[]
 }
 
 model Session {
@@ -61,6 +68,9 @@ model Category {
   name        String
   slug        String    @unique
   description String?
+  imageUrl    String?
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(100)
   products    Product[]
 }
 
@@ -82,6 +92,8 @@ model Product {
   // For products with variants, inventory lives on ProductVariant.
   stock          Int              @default(0)
   specifications Json?
+  stringing      Json?
+  isBundle       Boolean          @default(false)
   categoryId     String
   category       Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   brandId        String
@@ -94,6 +106,11 @@ model Product {
   variants       ProductVariant[]
   cartItems      CartItem[]
   orderItems     OrderItem[]
+  wishlist       WishlistItem[]
+  reviews        Review[]
+  bundleParts    BundlePart[]     @relation("Bundle")
+  componentOf    BundlePart[]     @relation("BundleComponent")
+  orderInventory OrderItemInventory[]
 
   @@index([isActive, createdAt])
   @@index([isActive, soldCount])
@@ -107,10 +124,13 @@ model ProductVariant {
   product    Product     @relation(fields: [productId], references: [id], onDelete: Restrict)
   sku        String      @unique
   options    Json
+  price      Decimal?    @db.Decimal(14, 2)
   stock      Int         @default(0)
   isActive   Boolean     @default(true)
   cartItems  CartItem[]
   orderItems OrderItem[]
+  bundleParts BundlePart[]
+  orderInventory OrderItemInventory[]
 
   @@unique([productId, id])
 }
@@ -164,6 +184,12 @@ model Order {
   userId          String
   user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
   orderCode       String        @unique
+  idempotencyKey  String?
+  requestHash     String?
+  transferQrUrl   String?
+  transferReference String?     @unique
+  transferConfirmedAt DateTime?
+  transferConfirmedBy String?
   recipientName   String
   phone           String
   shippingAddress String
@@ -171,6 +197,8 @@ model Order {
   note            String?
   subtotal        Decimal       @db.Decimal(14, 2)
   shippingFee     Decimal       @db.Decimal(14, 2)
+  discount        Decimal       @default(0) @db.Decimal(14, 2)
+  couponCode      String?
   totalAmount     Decimal       @db.Decimal(14, 2)
   status          OrderStatus   @default(PENDING)
   paymentMethod   PaymentMethod @default(COD)
@@ -179,11 +207,37 @@ model Order {
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   items           OrderItem[]
+  payments        Payment[]
 
   @@index([userId, createdAt])
+  @@unique([userId, idempotencyKey])
   @@index([status, createdAt])
   @@index([status, deliveredAt])
   @@index([createdAt])
+}
+
+model Payment {
+  id                    String        @id @default(cuid())
+  orderId               String
+  order                 Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  provider              PaymentMethod @default(VNPAY)
+  transactionRef        String        @unique
+  providerTransactionNo String?       @unique
+  amount                Decimal       @db.Decimal(14, 2)
+  status                PaymentStatus @default(PENDING)
+  responseCode          String?
+  providerStatus        String?
+  requestIp             String
+  reviewReason          String?
+  applied               Boolean       @default(false)
+  createdAt             DateTime      @default(now())
+  expiresAt             DateTime
+  updatedAt             DateTime      @updatedAt
+  paidAt                DateTime?
+  refundedAt            DateTime?
+  refundReference       String?
+
+  @@index([orderId, createdAt])
 }
 
 model OrderItem {
@@ -196,11 +250,41 @@ model OrderItem {
   variant      ProductVariant? @relation(fields: [productId, variantId], references: [productId, id], onDelete: Restrict)
   productName  String
   variantLabel String?
+  sku          String?
   unitPrice    Decimal         @db.Decimal(14, 2)
   quantity     Int
   subtotal     Decimal         @db.Decimal(14, 2)
+  stringing    Json?
+  inventory    OrderItemInventory[]
 
   @@index([orderId])
+  @@index([productId, variantId])
+}
+
+model BundlePart {
+  id         String          @id @default(cuid())
+  bundleId   String
+  bundle     Product         @relation("Bundle", fields: [bundleId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product         @relation("BundleComponent", fields: [productId], references: [id], onDelete: Restrict)
+  variantId  String?
+  variant    ProductVariant? @relation(fields: [productId, variantId], references: [productId, id], onDelete: Restrict)
+  quantity   Int
+  @@index([bundleId])
+  @@index([productId, variantId])
+}
+
+model OrderItemInventory {
+  id         String          @id @default(cuid())
+  orderItemId String
+  orderItem  OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  productId  String
+  product    Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  variantId  String?
+  variant    ProductVariant? @relation(fields: [productId, variantId], references: [productId, id], onDelete: Restrict)
+  quantity   Int
+  label      String
+  @@index([orderItemId])
   @@index([productId, variantId])
 }
 
@@ -214,4 +298,71 @@ model PasswordResetToken {
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
+}
+
+model WishlistItem {
+  userId    String
+  productId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@id([userId, productId])
+}
+
+model Address {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipientName   String
+  phone           String
+  shippingAddress String
+  province        String
+  isDefault       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  @@index([userId, createdAt])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  rating    Int
+  comment   String
+  approved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([userId, productId])
+  @@index([productId, approved, createdAt])
+}
+
+model Coupon {
+  code       String   @id
+  percent    Int?
+  amount     Decimal? @db.Decimal(14, 2)
+  minOrder   Decimal  @default(0) @db.Decimal(14, 2)
+  maxUses    Int
+  used       Int      @default(0)
+  expiresAt  DateTime
+  isActive   Boolean  @default(true)
+}
+
+model Banner {
+  id        String  @id @default(cuid())
+  title     String
+  imageUrl  String
+  link      String
+  sortOrder Int     @default(100)
+  isActive  Boolean @default(true)
+  @@index([isActive, sortOrder])
+}
+
+model UploadedImage {
+  publicId     String   @id
+  imageUrl     String   @unique
+  touchedAt    DateTime @default(now())
+  deleting     Boolean  @default(false)
+  deletedAt    DateTime?
+  @@index([deletedAt, touchedAt])
 }

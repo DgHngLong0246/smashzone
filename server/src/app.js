@@ -1,4 +1,5 @@
 import express from 'express'
+import { randomUUID } from 'node:crypto'
 import cors from 'cors'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
@@ -12,11 +13,25 @@ import cart from './routes/cart.js'
 import { brands, categories, products } from './routes/catalog.js'
 import health from './routes/health.js'
 import orders from './routes/orders.js'
+import payments from './routes/payments.js'
+import shopping from './routes/shopping.js'
 
 const app = express()
 app.disable('x-powered-by')
 app.set('trust proxy', config.trustProxy)
 app.use(helmet())
+app.use('/api', (req, res, next) => {
+  const id = randomUUID()
+  const started = performance.now()
+  res.set('X-Request-Id', id)
+  res.on('finish', () => {
+    const durationMs = Math.round(performance.now() - started)
+    const entry = { id, method: req.method, status: res.statusCode, durationMs }
+    if (res.statusCode >= 500) console.error(JSON.stringify({ event: 'api_error', ...entry }))
+    else if (durationMs >= 800) console.warn(JSON.stringify({ event: 'api_slow', ...entry }))
+  })
+  next()
+})
 app.use(cors({
   origin: (origin, callback) => callback(null, isAllowedOrigin(origin)),
   credentials: true,
@@ -41,6 +56,8 @@ app.use('/api/categories', categories)
 app.use('/api/brands', brands)
 app.use('/api/cart', cart)
 app.use('/api/orders', orders)
+app.use('/api/payments', payments)
+app.use('/api/shopping', shopping)
 app.use('/api/admin', admin)
 app.use((_req, res) => res.status(404).json({ success: false, message: 'Không tìm thấy tài nguyên.' }))
 app.use(errorHandler)

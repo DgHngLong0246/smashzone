@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import multer from 'multer'
-import { v2 as cloudinary } from 'cloudinary'
 import { HttpError, ok } from '../utils/http.js'
+import { prisma } from '../config/prisma.js'
+import { imageProvider } from '../services/images.js'
 
 const router = Router()
 const upload = multer({
@@ -15,15 +16,11 @@ const formats = new Map([
 ])
 
 function cloudConfiguration(_req, _res, next) {
-  const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET } = process.env
-  if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_API_KEY || !CLOUDINARY_API_SECRET) {
-    throw new HttpError(503, 'Cloudinary chưa được cấu hình.')
-  }
-  cloudinary.config({ cloud_name: CLOUDINARY_CLOUD_NAME, api_key: CLOUDINARY_API_KEY, api_secret: CLOUDINARY_API_SECRET, secure: true })
+  imageProvider()
   next()
 }
 
-function uploadImage(buffer) {
+function uploadImage(cloudinary, buffer) {
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream({
       folder: 'smashzone/products', resource_type: 'image', allowed_formats: ['jpg', 'jpeg', 'png', 'webp'], timeout: 15000,
@@ -41,8 +38,10 @@ router.post('/images', cloudConfiguration, upload.array('images', 8), async (req
     throw new HttpError(400, 'Chọn từ 1 đến 8 ảnh JPEG, PNG hoặc WebP hợp lệ.')
   }
   const images = []
+  const cloudinary = imageProvider()
   try {
-    for (const file of req.files) images.push(await uploadImage(file.buffer))
+    for (const file of req.files) images.push(await uploadImage(cloudinary, file.buffer))
+    await prisma.uploadedImage.createMany({ data: images })
   } catch (error) {
     console.error('Image upload failed:', error.http_code || error.name)
     await Promise.allSettled(images.map(image => cloudinary.uploader.destroy(image.publicId)))

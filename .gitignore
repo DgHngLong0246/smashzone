@@ -6,3 +6,4 @@ dist/
 *.log
 .npm-cache/
 .vercel/
+/client/public/images/vietqr.png

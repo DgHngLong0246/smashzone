@@ -13,7 +13,10 @@ api.interceptors.request.use(config => {
   return config
 })
 
-api.interceptors.response.use(response => response.data, failure => {
+api.interceptors.response.use(response => {
+  if (response.data?.success !== true) throw new Error('API chưa được kết nối. Vui lòng kiểm tra cấu hình máy chủ.')
+  return response.data
+}, failure => {
   if (axios.isCancel(failure)) throw failure
   const { status, data } = failure.response ?? {}
   const message = status && data?.message

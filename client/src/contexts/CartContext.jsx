@@ -98,7 +98,7 @@ export function CartProvider({ children }) {
   async function checkout(values) {
     return mutate(async () => {
       const { data } = await api.post('/orders', values)
-      setRemote({ key, cart: empty })
+      setRevision(value => value + 1)
       return data
     })
   }

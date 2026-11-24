@@ -11,7 +11,15 @@
   "scripts": {
     "dev": "concurrently --kill-others --names client,server \"npm run dev -w client\" \"npm run dev -w server\"",
     "build": "npm run build -w client",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "lint": "node scripts/lint.mjs",
+    "test": "npm run test -w server"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "8.0.2",
+      "effect": "3.22.1"
+    }
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

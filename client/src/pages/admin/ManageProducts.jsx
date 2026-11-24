@@ -11,7 +11,7 @@ export default function ManageProducts() {
   const [filters, setFilters] = useState({ page: 1, visibility: 'active' })
   const [pending, setPending] = useState('')
   const request = useResource('/admin/products', filters)
-  const categories = useResource('/categories', { limit: 100 }, true)
+  const categories = useResource('/admin/categories', { limit: 100 }, true)
 
   function search(event) {
     event.preventDefault()

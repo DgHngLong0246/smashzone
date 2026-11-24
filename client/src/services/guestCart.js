@@ -1,3 +1,5 @@
+import { checkoutTotals } from '../utils/format.js'
+
 const key = 'smashzone.guest-cart.v1'
 export const selectedStock = (product, variantId) =>
   product.hasVariants ? (product.variants?.find(item => item.id === variantId)?.stock ?? 0) : product.stock
@@ -34,8 +36,6 @@ export function changeGuest(lines, product, variantId, quantity) {
 }
 
 export function guestCart(lines) {
-  const cents = lines.reduce((sum, line) => sum + Math.round(Number(line.product.price) * 100) * line.quantity, 0)
-  const shippingFee = cents > 0 && cents < 100_000_000 ? 30_000 : 0
-  return { lines, subtotal: cents / 100, shippingFee, totalAmount: cents / 100 + shippingFee,
+  return { lines, ...checkoutTotals(lines),
     count: lines.reduce((sum, line) => sum + line.quantity, 0) }
 }

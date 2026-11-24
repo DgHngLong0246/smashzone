@@ -1,19 +1,24 @@
 import { Router } from 'express'
+import { Prisma } from '@prisma/client'
 import { z } from 'zod'
 import { prisma } from '../config/prisma.js'
 import { authenticate, adminOnly } from '../middleware/auth.js'
 import { userSelect } from '../services/sessions.js'
 import { HttpError, identifier, ok, paging, pageOf, search, sendPage } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
-import { adminProducts } from './catalog.js'
+import { adminCategories, adminProducts } from './catalog.js'
 import { adminOrders } from './orders.js'
 import uploads from './uploads.js'
+import { orderFilters } from '../validators/checkout.js'
+import { adminShopping } from './shopping.js'
 
 const router = Router()
 router.use(authenticate, adminOnly)
 router.use('/products', adminProducts)
+router.use('/categories', adminCategories)
 router.use('/orders', adminOrders)
 router.use('/uploads', uploads)
+router.use('/shopping', adminShopping)
 
 router.get('/users', async (req, res) => {
   const { q, ...pagination } = paging.extend({ q: search }).parse(req.query)
@@ -42,40 +47,80 @@ router.patch('/users/:id/status', async (req, res) => {
   return ok(res, user)
 })
 
-router.get('/dashboard', async (_req, res) => {
-  const now = new Date()
-  const months = Array.from({ length: 6 }, (_, index) =>
-    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + index, 1)).toISOString().slice(0, 7))
-  const [products, users, orders, pending, revenue, low, recentOrders, monthRows] = await Promise.all([
-    prisma.product.count({ where: { isActive: true } }),
-    prisma.user.count(),
-    prisma.order.count(),
-    prisma.order.count({ where: { status: 'PENDING' } }),
-    prisma.order.aggregate({ where: { status: 'DELIVERED' }, _sum: { totalAmount: true } }),
+router.get('/dashboard', async (req, res) => {
+  const { from, to } = orderFilters.parse(req.query)
+  const until = to && new Date(to.valueOf() + 86_400_000)
+  const now = new Date((to ?? new Date()).valueOf() + 7 * 3_600_000)
+  const first = from ? new Date(from.valueOf() + 7 * 3_600_000) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1))
+  const monthCount = (now.getUTCFullYear() - first.getUTCFullYear()) * 12 + now.getUTCMonth() - first.getUTCMonth() + 1
+  if (monthCount > 24) throw new HttpError(400, 'Chọn khoảng báo cáo tối đa 24 tháng.')
+  const months = Array.from({ length: Math.max(0, monthCount) }, (_, index) =>
+    new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + index, 1)).toISOString().slice(0, 7))
+  const between = { gte: from, lt: until }
+  const delivered = { status: 'DELIVERED', deliveredAt: between, paymentStatus: { not: 'REFUNDED' } }
+  const dateSql = Prisma.sql`${from ? Prisma.sql`AND o."deliveredAt" >= ${from}` : Prisma.empty}
+    ${until ? Prisma.sql`AND o."deliveredAt" < ${until}` : Prisma.empty}`
+  const [products, users, orderGroups, revenue, cod, online, transfers, low, recentOrders, monthRows, bestSellers] = await Promise.all([
+    prisma.product.count({ where: { isActive: true, category: { isActive: true } } }),
+    prisma.user.count({ where: { role: 'USER' } }),
+    prisma.order.groupBy({ by: ['status', 'paymentMethod'], where: { createdAt: between }, _count: { _all: true } }),
+    prisma.order.aggregate({ where: delivered, _sum: { totalAmount: true } }),
+    prisma.order.aggregate({ where: { ...delivered, paymentMethod: 'COD', paymentStatus: 'PAID' }, _sum: { totalAmount: true } }),
+    prisma.payment.aggregate({
+      where: { status: 'PAID', applied: true, paidAt: between, order: { status: { not: 'CANCELLED' } } },
+      _sum: { amount: true },
+    }),
+    prisma.order.aggregate({
+      where: { paymentMethod: 'VIETQR', paymentStatus: 'PAID', transferConfirmedAt: between, status: { not: 'CANCELLED' } },
+      _sum: { totalAmount: true },
+    }),
     prisma.$queryRaw`
       WITH inventory AS (
         SELECT p.id, p.name,
-          CASE WHEN COUNT(v.id) = 0 THEN p.stock ELSE COALESCE(SUM(v.stock) FILTER (WHERE v."isActive"), 0)::int END AS stock
+          CASE WHEN p."isBundle" THEN COALESCE((
+            SELECT MIN((CASE WHEN NOT component."isActive" OR NOT cc."isActive" THEN 0
+              WHEN bp."variantId" IS NULL THEN component.stock
+              WHEN cv."isActive" THEN cv.stock ELSE 0 END) / bp.quantity)
+            FROM "BundlePart" bp JOIN "Product" component ON component.id = bp."productId"
+            JOIN "Category" cc ON cc.id = component."categoryId"
+            LEFT JOIN "ProductVariant" cv ON cv.id = bp."variantId" WHERE bp."bundleId" = p.id
+          ), 0) WHEN COUNT(v.id) = 0 THEN p.stock ELSE COALESCE(SUM(v.stock) FILTER (WHERE v."isActive"), 0)::int END AS stock
         FROM "Product" p LEFT JOIN "ProductVariant" v ON v."productId" = p.id
-        WHERE p."isActive" GROUP BY p.id
+        JOIN "Category" c ON c.id = p."categoryId"
+        WHERE p."isActive" AND c."isActive" GROUP BY p.id
       )
       SELECT *, COUNT(*) OVER ()::int AS total FROM inventory
       WHERE stock <= 5 ORDER BY stock ASC, id ASC LIMIT 10
     `,
     prisma.order.findMany({
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5,
-      select: { id: true, orderCode: true, status: true, totalAmount: true, createdAt: true },
+      where: { createdAt: between }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5,
+      select: { id: true, orderCode: true, status: true, totalAmount: true, createdAt: true, paymentMethod: true, paymentStatus: true },
     }),
     prisma.$queryRaw`
-      SELECT to_char("deliveredAt", 'YYYY-MM') AS month, SUM("totalAmount") AS amount
-      FROM "Order"
-      WHERE status = 'DELIVERED' AND "deliveredAt" >= ${new Date(months[0] + '-01T00:00:00Z')}
+      SELECT to_char(o."deliveredAt" + INTERVAL '7 hours', 'YYYY-MM') AS month, SUM(o."totalAmount") AS amount
+      FROM "Order" o
+      WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND o."deliveredAt" >= ${new Date(first.valueOf() - 7 * 3_600_000)} ${dateSql}
       GROUP BY 1
+    `,
+    prisma.$queryRaw`
+      SELECT p.id, p.name, SUM(i.quantity)::int AS quantity
+      FROM "OrderItem" i JOIN "Order" o ON o.id = i."orderId" JOIN "Product" p ON p.id = i."productId"
+      WHERE o.status = 'DELIVERED' ${dateSql}
+      GROUP BY p.id ORDER BY quantity DESC, p.id LIMIT 10
     `,
   ])
   const income = new Map(monthRows.map(row => [row.month, row.amount]))
+  const count = filter => orderGroups.filter(filter).reduce((total, row) => total + row._count._all, 0)
+  const codCollected = cod._sum.totalAmount ?? new Prisma.Decimal(0)
+  const onlineCollected = online._sum.amount ?? new Prisma.Decimal(0)
+  const transferCollected = transfers._sum.totalAmount ?? new Prisma.Decimal(0)
   return ok(res, {
-    products, users, orders, pending, revenue: revenue._sum.totalAmount ?? '0',
+    products, users, orders: count(() => true), pending: count(row => row.status === 'PENDING'),
+    delivered: count(row => row.status === 'DELIVERED'), cancelled: count(row => row.status === 'CANCELLED'),
+    revenue: revenue._sum.totalAmount ?? '0', collected: codCollected.add(onlineCollected).add(transferCollected),
+    codCollected, onlineCollected, codOrders: count(row => row.paymentMethod === 'COD'),
+    onlineOrders: count(row => row.paymentMethod === 'VNPAY'), transferCollected,
+    transferOrders: count(row => row.paymentMethod === 'VIETQR'), bestSellers,
     lowStockCount: low[0]?.total ?? 0,
     lowStock: low.map(({ total, ...row }) => row),
     recentOrders,

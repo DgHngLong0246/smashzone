@@ -4,7 +4,8 @@ import { ConfirmButton, Empty, Page, Pagination, Resource } from '../../componen
 import { useStore } from '../../contexts/StoreContext.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { api } from '../../services/api.js'
-import { formatDate, money, statusLabels } from '../../utils/format.js'
+import { formatDate, formatDateTime, money, paymentLabels, statusLabels } from '../../utils/format.js'
+import { PaymentAction } from './PaymentResult.jsx'
 
 const transitions = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
@@ -12,15 +13,17 @@ const transitions = {
   SHIPPING: ['DELIVERED'],
 }
 const actionLabels = { CONFIRMED: 'Xác nhận đơn', SHIPPING: 'Bắt đầu giao', DELIVERED: 'Hoàn tất giao hàng', CANCELLED: 'Hủy đơn' }
+const methodLabel = method => method === 'VIETQR' ? 'Chuyển khoản VietQR' : method
 
 export function OrderTable({ orders, admin = false, confirmOrder, confirming }) {
   if (!orders.length) return <Empty title="Chưa có đơn hàng" />
   return <div className="panel table-panel"><table>
-    <thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Trạng thái</th><th>Tổng tiền</th>{confirmOrder && <th>Thao tác</th>}</tr></thead>
+    <thead><tr><th>Mã đơn</th><th>Ngày đặt</th><th>Trạng thái đơn</th><th>Thanh toán</th><th>Tổng tiền</th>{confirmOrder && <th>Thao tác</th>}</tr></thead>
     <tbody>{orders.map(order => <tr key={order.id}>
       <td><Link to={(admin ? '/admin/orders/' : '/account/orders/') + order.id}>{order.orderCode}</Link></td>
-      <td>{formatDate(order.createdAt)}</td><td><span className="status">{statusLabels[order.status]}</span></td><td>{money(order.totalAmount)}</td>
-      {confirmOrder && <td>{order.status === 'PENDING' &&
+      <td>{formatDate(order.createdAt)}</td><td><span className="status">{statusLabels[order.status]}</span></td>
+      <td>{methodLabel(order.paymentMethod)} · {paymentLabels[order.paymentStatus]}</td><td>{money(order.totalAmount)}</td>
+      {confirmOrder && <td>{order.status === 'PENDING' && (order.paymentMethod === 'COD' || order.paymentStatus === 'PAID') &&
         <ConfirmButton disabled={confirming} message={'Xác nhận đơn ' + order.orderCode + '?'} onConfirm={() => confirmOrder(order.id)}>
           {actionLabels.CONFIRMED}
         </ConfirmButton>}</td>}
@@ -28,11 +31,11 @@ export function OrderTable({ orders, admin = false, confirmOrder, confirming }) 
   </table></div>
 }
 
-export function OrderList({ admin = false, status }) {
+export function OrderList({ admin = false, filters }) {
   const [page, setPage] = useState(1)
   const [confirming, setConfirming] = useState(false)
   const { notify } = useStore()
-  const request = useResource(admin ? '/admin/orders' : '/orders/my-orders', { page, status })
+  const request = useResource(admin ? '/admin/orders' : '/orders/my-orders', { page, ...filters })
 
   async function confirmOrder(id) {
     setConfirming(true)
@@ -52,7 +55,32 @@ export function OrderList({ admin = false, status }) {
 }
 
 export function MyOrders() {
-  return <Page title="Đơn hàng của tôi"><OrderList /></Page>
+  return <Page title="Đơn hàng của tôi"><OrderSearch /></Page>
+}
+
+export function OrderSearch({ admin = false }) {
+  const [filters, setFilters] = useState({})
+  function search(event) {
+    event.preventDefault()
+    setFilters(Object.fromEntries([...new FormData(event.currentTarget)].filter(([, value]) => value.trim())))
+  }
+  return <>
+    <form className="toolbar order-search" onSubmit={search}>
+      <label className="field">Mã đơn<input type="search" name="q" maxLength="150" /></label>
+      {admin && <>
+        <label className="field">Trạng thái đơn<select name="status"><option value="">Tất cả</option>
+          {Object.entries(statusLabels).map(([name, label]) => <option key={name} value={name}>{label}</option>)}</select></label>
+        <label className="field">Phương thức<select name="paymentMethod"><option value="">Tất cả</option><option>COD</option><option>VNPAY</option><option value="VIETQR">Chuyển khoản VietQR</option></select></label>
+        <label className="field">Trạng thái thanh toán<select name="paymentStatus"><option value="">Tất cả</option>
+          {Object.entries(paymentLabels).map(([name, label]) => <option key={name} value={name}>{label}</option>)}</select></label>
+        <label className="field">Từ ngày<input type="date" name="from" /></label>
+        <label className="field">Đến ngày<input type="date" name="to" /></label>
+      </>}
+      <button className="solid">Tìm đơn</button>
+      <button type="reset" className="outline" onClick={() => setFilters({})}>Xóa bộ lọc</button>
+    </form>
+    <OrderList key={JSON.stringify(filters)} admin={admin} filters={filters} />
+  </>
 }
 
 export function OrderDetail({ admin = false }) {
@@ -73,17 +101,83 @@ export function OrderDetail({ admin = false }) {
     }
   }
 
+  async function paymentUpdate(payment, action, data) {
+    setPending(true)
+    try {
+      await api.post(path + '/payments/' + payment.id + '/' + action, data)
+      const message = { reconcile: 'Đã truy vấn giao dịch.', 'refund-request': 'Đã ghi nhận yêu cầu hoàn tiền thủ công.',
+        'refund-record': 'Đã lưu kết quả hoàn tiền.' }
+      notify(message[action])
+    } catch (error) { notify(error.message) } finally { setPending(false); request.reload() }
+  }
+
+  async function confirmTransfer(event) {
+    event.preventDefault()
+    const reference = new FormData(event.currentTarget).get('reference')
+    setPending(true)
+    try {
+      await api.post(path + '/vietqr/confirm', { reference })
+      notify('Đã ghi nhận tiền chuyển khoản.')
+      request.reload()
+    } catch (error) { notify(error.message) } finally { setPending(false) }
+  }
+
   return <Resource request={request}>{order =>
     <Page title={'Đơn hàng ' + order.orderCode} actions={<span className="status">{statusLabels[order.status]}</span>}>
       <div className="panel order-detail">
         <h2>Thông tin giao hàng</h2><p>{order.recipientName} · {order.phone}</p><p>{order.shippingAddress}, {order.province}</p>
         {order.note && <p>{order.note}</p>}
         <h2>Sản phẩm</h2><ul className="order-lines">{order.items.map(line => <li key={line.id}>
-          <span>{line.productName} {line.variantLabel} × {line.quantity}</span><strong>{money(line.subtotal)}</strong>
+          <span>{line.productName} {line.variantLabel} × {line.quantity}
+            {line.sku && <small className="block">SKU {line.sku}</small>}
+            {line.stringing && <small className="block">Căng dây {line.stringing.type} · {line.stringing.tension} lb · {money(line.stringing.fee)}/vợt</small>}
+            {line.inventory.map(part => <small className="block" key={part.id}>{part.quantity} × {part.label}</small>)}
+          </span><strong>{money(line.subtotal)}</strong>
         </li>)}</ul>
-        <p>Phí vận chuyển {money(order.shippingFee)}</p><p><strong>Tổng cộng {money(order.totalAmount)}</strong> · {order.paymentMethod}</p>
+        <p>Phí vận chuyển {money(order.shippingFee)}</p>
+        {Number(order.discount) > 0 && <p>Ưu đãi {order.couponCode} · −{money(order.discount)}</p>}
+        <p><strong>Tổng cộng {money(order.totalAmount)}</strong> · {methodLabel(order.paymentMethod)}</p>
+        <p>Thanh toán · {paymentLabels[order.paymentStatus]}</p>
+        {order.paymentMethod === 'VIETQR' && order.status === 'PENDING' && order.paymentStatus === 'PENDING' && (
+          admin ? <form className="form-stack" onSubmit={confirmTransfer}>
+            <label className="field">Mã giao dịch ngân hàng<input name="reference" required minLength="4" maxLength="120" /></label>
+            <label><input type="checkbox" required /> Đã đối chiếu đúng số tiền {money(order.totalAmount)} và mã đơn {order.orderCode} trên sao kê.</label>
+            <button className="solid self-start" disabled={pending}>Xác nhận đã nhận tiền</button>
+          </form> : <section className="form-stack">
+            <h2>Quét VietQR để chuyển khoản</h2>
+            <p>Chuyển đúng <strong>{money(order.totalAmount)}</strong> với nội dung <strong>{order.orderCode}</strong>.</p>
+            <img src={order.transferQrUrl} alt="Mã VietQR nhận chuyển khoản" className="w-64 max-w-full rounded-lg" />
+            <p>Đơn chờ cửa hàng đối soát. Nếu đã chuyển tiền, hãy <Link to="/contact">liên hệ cửa hàng</Link> trước khi hủy đơn.</p>
+          </section>
+        )}
+        {admin && order.transferConfirmedAt && <p>Đã nhận chuyển khoản · {formatDateTime(order.transferConfirmedAt)} · {order.transferReference}</p>}
+        {!admin && <PaymentAction order={order} />}
+        {admin && order.payments.length > 0 && <section className="form-stack">
+          <h2>Lịch sử giao dịch VNPAY</h2>
+          {order.payments.map(payment => <article key={payment.id} className="payment form-stack">
+            <p>{payment.transactionRef} · {paymentLabels[payment.status]} · {money(payment.amount)}</p>
+            <p>{formatDateTime(payment.createdAt)}{payment.paidAt && ' · Thanh toán ' + formatDateTime(payment.paidAt)}</p>
+            {payment.providerTransactionNo && <p>Mã VNPAY {payment.providerTransactionNo}</p>}
+            {payment.reviewReason && <p>{payment.reviewReason}</p>}
+            {payment.refundReference && <p>Hoàn tiền · {payment.refundReference} · {formatDateTime(payment.refundedAt)}</p>}
+            <div className="button-row">
+              {payment.status === 'PENDING' && <button type="button" className="outline" disabled={pending} onClick={() => paymentUpdate(payment, 'reconcile')}>Truy vấn VNPAY</button>}
+              {payment.status === 'PAID' && !payment.reviewReason && <ConfirmButton disabled={pending} message="Ghi nhận cần hoàn tiền qua VNPAY?" onConfirm={() => paymentUpdate(payment, 'refund-request')}>Yêu cầu hoàn tiền</ConfirmButton>}
+            </div>
+            {payment.status === 'PAID' && payment.reviewReason && <form className="toolbar order-search" onSubmit={event => {
+              event.preventDefault()
+              paymentUpdate(payment, 'refund-record', { reference: new FormData(event.currentTarget).get('reference') })
+            }}>
+              <label className="field">Mã hoàn toàn phần đã xác minh trên VNPAY<input name="reference" required minLength="4" maxLength="120" /></label>
+              <button className="outline" disabled={pending}>Lưu kết quả hoàn tiền</button>
+            </form>}
+          </article>)}
+        </section>}
         <div className="button-row">
-          {(transitions[order.status] ?? []).filter(status => admin || status === 'CANCELLED').map(status =>
+          {(transitions[order.status] ?? []).filter(status => status === 'CANCELLED'
+            ? order.paymentMethod === 'COD' || (order.paymentStatus !== 'PAID' && !order.payments.some(payment => payment.status === 'PENDING'))
+            : admin && (order.paymentMethod === 'COD' || (order.paymentStatus === 'PAID'
+              && !order.payments.some(payment => payment.applied && payment.reviewReason)))).map(status =>
             <ConfirmButton key={status} disabled={pending} message={'Chuyển đơn sang trạng thái “' + statusLabels[status] + '”?'} onConfirm={() => change(status)}>
               {actionLabels[status]}
             </ConfirmButton>)}

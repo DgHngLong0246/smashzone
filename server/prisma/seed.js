@@ -4,10 +4,10 @@ import { brands, categories, products } from './seed-data.js'
 async function seed() {
   await prisma.$transaction(async tx => {
     const categoryIds = new Map()
-    for (const category of categories) {
+    for (const [sortOrder, category] of categories.entries()) {
       const { id } = await tx.category.upsert({
         where: { slug: category.slug },
-        create: { name: category.name, slug: category.slug },
+        create: { name: category.name, slug: category.slug, imageUrl: `/images/category-${category.imageIndex}.jpg`, sortOrder },
         update: {},
         select: { id: true },
       })

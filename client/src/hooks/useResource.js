@@ -34,8 +34,8 @@ export function useResource(path, params, allPages = false) {
   }
 }
 
-export function useTaxonomy() {
-  const categories = useResource('/categories', { limit: 100 }, true)
+export function useTaxonomy(admin = false) {
+  const categories = useResource(admin ? '/admin/categories' : '/categories', { limit: 100 }, true)
   const brands = useResource('/brands', { limit: 100 }, true)
   return {
     categories: categories.data ?? [], brands: brands.data ?? [],

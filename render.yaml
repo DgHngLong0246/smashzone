@@ -5,7 +5,7 @@ services:
     plan: free
     buildCommand: npm ci --include=dev && npm run db:generate -w server && npm run db:migrate -w server
     startCommand: npm start -w server
-    healthCheckPath: /api/health
+    healthCheckPath: /api/health/ready
     envVars:
       - key: NODE_VERSION
         value: "22"

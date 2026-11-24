@@ -1,9 +1,16 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { HttpError } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
-import { amountFor, findCart, usableStock } from './cart.js'
+import { amountFor, applyStringing, findCart, selectCheckoutItems, unitPrice, usableStock } from './cart.js'
+import { paymentDraft, requireVnpay, vnpayAmount } from './vnpay.js'
+import { couponTotals } from './coupons.js'
+import { componentSnapshot } from './inventory.js'
+import { vietqrImage } from './vietqr.js'
 
-export const orderInclude = { items: { orderBy: { id: 'asc' } } }
+export const orderInclude = {
+  items: { orderBy: { id: 'asc' }, include: { inventory: { orderBy: { id: 'asc' } } } },
+  payments: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], omit: { requestIp: true } },
+}
 const allowed = {
   PENDING: ['CONFIRMED', 'CANCELLED'],
   CONFIRMED: ['SHIPPING', 'CANCELLED'],
@@ -13,7 +20,6 @@ const allowed = {
 }
 
 async function reserve(tx, item) {
-  if (item.quantity > usableStock(item)) throw new HttpError(409, 'Không đủ tồn kho cho ' + item.product.name + '.')
   const where = { isActive: true, stock: { gte: item.quantity } }
   const data = { stock: { decrement: item.quantity } }
   const result = item.variantId
@@ -22,54 +28,112 @@ async function reserve(tx, item) {
   if (!result.count) throw new HttpError(409, 'Tồn kho vừa thay đổi. Vui lòng kiểm tra giỏ hàng.')
 }
 
-export function checkoutCart(userId, shipping) {
+function inventoryFor(items) {
+  const inventory = new Map()
+  for (const item of items) {
+    const key = item.productId + ':' + (item.variantId ?? '')
+    const existing = inventory.get(key)
+    inventory.set(key, { ...item, quantity: item.quantity + (existing?.quantity ?? 0) })
+  }
+  return [...inventory.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, item]) => item)
+}
+
+export function checkoutCart(userId, { idempotencyKey, itemIds, buyQuantity, couponCode, stringing, ...shipping }, ip) {
+  const requestHash = createHash('sha256').update(JSON.stringify({
+      ...shipping, note: shipping.note || null, itemIds: itemIds?.toSorted(), couponCode, buyQuantity,
+      ...(stringing.length && { stringing: stringing.toSorted((left, right) => left.itemId.localeCompare(right.itemId)) }),
+    })).digest('hex')
   return serializable(async tx => {
+    const existing = await tx.order.findUnique({
+      where: { userId_idempotencyKey: { userId, idempotencyKey } }, include: orderInclude, omit: { requestHash: false },
+    })
+    if (existing) {
+      if (existing.requestHash !== requestHash) throw new HttpError(409, 'Mã đặt hàng đã được dùng cho yêu cầu khác.')
+      const { requestHash: _hash, ...order } = existing
+      return order
+    }
     const cart = await findCart(tx, userId)
-    if (!cart?.items.length) throw new HttpError(409, 'Giỏ hàng đang trống.')
-    const totals = amountFor(cart.items)
+    const selected = applyStringing(selectCheckoutItems(cart, itemIds, buyQuantity), stringing)
+    const totals = await couponTotals(tx, amountFor(selected), couponCode, true)
     if (totals.totalAmount.gt('999999999999.99')) throw new HttpError(400, 'Tổng tiền vượt giới hạn cho một đơn hàng.')
-    // Lock inventory rows in a consistent order across checkouts.
-    const items = [...cart.items].sort((a, b) => a.productId.localeCompare(b.productId) || (a.variantId ?? '').localeCompare(b.variantId ?? ''))
-    for (const item of items) await reserve(tx, item)
+    const online = shipping.paymentMethod === 'VNPAY'
+    const transferQrUrl = shipping.paymentMethod === 'VIETQR' ? vietqrImage() : null
+    if (shipping.paymentMethod === 'VIETQR' && !transferQrUrl) throw new HttpError(503, 'Chuyển khoản VietQR chưa được cấu hình.')
+    if (transferQrUrl && (!totals.totalAmount.isInteger() || totals.totalAmount.lte(0))) {
+      throw new HttpError(400, 'Chuyển khoản VietQR cần số tiền nguyên VND lớn hơn 0. Vui lòng chọn COD cho đơn này.')
+    }
+    if (online) {
+      requireVnpay()
+      vnpayAmount(totals.totalAmount)
+    }
+    const items = selected.map(item => {
+      if (item.quantity > usableStock(item)) throw new HttpError(409, 'Không đủ tồn kho cho ' + item.product.name + '.')
+      return { ...item, inventory: item.product.isBundle ? item.product.bundleParts.map(part => componentSnapshot(part, item.quantity)) : [] }
+    })
+    for (const item of inventoryFor(items.flatMap(item => item.inventory.length ? item.inventory : [item]))) await reserve(tx, item)
     const order = await tx.order.create({
       data: {
-        ...shipping, ...totals, userId, orderCode: 'SZ-' + randomUUID().replaceAll('-', '').toUpperCase(),
+        ...shipping, ...totals, userId, idempotencyKey, requestHash, transferQrUrl, orderCode: 'SZ-' + randomUUID().replaceAll('-', '').toUpperCase(),
+        ...(online && { payments: { create: paymentDraft(totals.totalAmount, ip) } }),
         items: { create: items.map(item => ({
           productId: item.productId, variantId: item.variantId, quantity: item.quantity,
           productName: item.product.name,
           variantLabel: item.variant ? Object.entries(item.variant.options).map(([name, value]) => name + ' ' + value).join(', ') : null,
-          unitPrice: item.product.price, subtotal: item.product.price.mul(item.quantity),
+          sku: item.variant?.sku ?? null,
+          ...(item.stringing && { stringing: item.stringing }),
+          ...(item.inventory.length && { inventory: { create: item.inventory } }),
+          unitPrice: unitPrice(item), subtotal: unitPrice(item).mul(item.quantity),
         })) },
       },
       include: orderInclude,
     })
-    await tx.cartItem.deleteMany({ where: { cartId: cart.id, id: { in: items.map(item => item.id) } } })
+    if (items[0].remaining) {
+      await tx.cartItem.update({ where: { id: items[0].id, cartId: cart.id }, data: { quantity: items[0].remaining } })
+    } else await tx.cartItem.deleteMany({ where: { cartId: cart.id, id: { in: items.map(item => item.id) } } })
     return order
-  })
+  }, ['P2002'])
 }
 
 export function transitionOrder(id, status, ownerId) {
-  return serializable(async tx => {
-    const order = await tx.order.findUniqueOrThrow({
-      where: { id, ...(ownerId && { userId: ownerId }) }, include: orderInclude,
-    })
-    if (!allowed[order.status].includes(status)) throw new HttpError(409, 'Không thể chuyển trạng thái đơn hàng.')
-    const result = await tx.order.updateMany({
-      where: { id, status: order.status },
-      data: { status, ...(status === 'DELIVERED' && { paymentStatus: 'PAID', deliveredAt: new Date() }) },
-    })
-    if (!result.count) throw new HttpError(409, 'Trạng thái đơn hàng đã thay đổi.')
-    const items = [...order.items].sort((a, b) => a.productId.localeCompare(b.productId) || (a.variantId ?? '').localeCompare(b.variantId ?? ''))
-    for (const item of items) {
-      if (status === 'CANCELLED') {
-        const data = { stock: { increment: item.quantity } }
-        if (item.variantId) await tx.productVariant.update({ where: { id: item.variantId }, data })
-        else await tx.product.update({ where: { id: item.productId }, data })
-      }
-      if (status === 'DELIVERED') {
-        await tx.product.update({ where: { id: item.productId }, data: { soldCount: { increment: item.quantity } } })
-      }
-    }
-    return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude })
+  return serializable(tx => changeOrder(tx, id, status, ownerId))
+}
+
+export async function changeOrder(tx, id, status, ownerId) {
+  const order = await tx.order.findUniqueOrThrow({
+    where: { id, ...(ownerId && { userId: ownerId }) }, include: orderInclude,
   })
+  if (!allowed[order.status].includes(status)) throw new HttpError(409, 'Không thể chuyển trạng thái đơn hàng.')
+  if (order.paymentMethod === 'VIETQR' && (status === 'CANCELLED' ? order.paymentStatus === 'PAID' : order.paymentStatus !== 'PAID')) {
+    throw new HttpError(409, 'Đối soát chuyển khoản trước khi xử lý. Đơn đã nhận tiền cần xử lý hoàn tiền trước khi hủy.')
+  }
+  if (order.paymentMethod === 'VNPAY') {
+    if (status === 'CANCELLED' && (order.paymentStatus === 'PAID' || order.payments.some(payment => payment.status === 'PENDING'))) {
+      throw new HttpError(409, 'Giao dịch cần được đối soát hoặc hoàn tiền trước khi hủy đơn.')
+    }
+    if (status !== 'CANCELLED' && (order.paymentStatus !== 'PAID' || order.payments.some(payment => payment.applied && payment.reviewReason))) {
+      throw new HttpError(409, 'Đơn VNPAY phải được xác minh thanh toán trước khi xử lý.')
+    }
+  }
+  const result = await tx.order.updateMany({
+    where: { id, status: order.status },
+    data: {
+      status,
+      ...(status === 'DELIVERED' && { paymentStatus: 'PAID', deliveredAt: new Date() }),
+      ...(status === 'CANCELLED' && order.paymentStatus === 'PENDING' && { paymentStatus: 'CANCELLED' }),
+    },
+  })
+  if (!result.count) throw new HttpError(409, 'Trạng thái đơn hàng đã thay đổi.')
+  if (status === 'CANCELLED') {
+    for (const item of inventoryFor(order.items.flatMap(item => item.inventory.length ? item.inventory : [item]))) {
+      const data = { stock: { increment: item.quantity } }
+      if (item.variantId) await tx.productVariant.update({ where: { id: item.variantId }, data })
+      else await tx.product.update({ where: { id: item.productId }, data })
+    }
+  }
+  if (status === 'DELIVERED') {
+    for (const item of order.items.toSorted((a, b) => a.productId.localeCompare(b.productId))) {
+      await tx.product.update({ where: { id: item.productId }, data: { soldCount: { increment: item.quantity } } })
+    }
+  }
+  return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude })
 }

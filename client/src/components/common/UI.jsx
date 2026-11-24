@@ -38,7 +38,7 @@ export function Loading() {
 
 export function RequestError({ error, retry }) {
   return <div className="panel form-stack" role="alert">
-    <p>{error.message}</p>{retry && <button className="solid" onClick={retry}>Thử lại</button>}
+    <p>{error.message}</p>{retry && <button type="button" className="solid" onClick={retry}>Thử lại</button>}
   </div>
 }
 
