@@ -3,7 +3,7 @@ services:
     name: smashzone-api
     runtime: node
     plan: free
-    buildCommand: npm ci --include=dev && npm run db:generate -w server && npm run db:migrate -w server
+    buildCommand: npm ci --include=dev && npm run db:generate -w server && npm run db:status -w server
     startCommand: npm start -w server
     healthCheckPath: /api/health/ready
     envVars:

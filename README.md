@@ -228,7 +228,7 @@ Trong **Quản trị → Đơn hàng**, admin có thể bấm **Xác nhận đơ
 
 ### Render
 
-Tạo **Blueprint** từ repo ở thư mục gốc. `render.yaml` khai báo dịch vụ Node.js, lệnh sinh Prisma Client, migration và health check. Cung cấp `DATABASE_URL` của Neon và `CLIENT_URL` là origin HTTPS chính thức của Vercel. Có thể cập nhật `CLIENT_URL` và triển khai lại sau khi Vercel cấp domain. Render tự tạo `JWT_SECRET`. Với gói Free, migration chạy trong build. Nếu dùng gói trả phí, có thể chuyển lệnh migration sang pre-deploy. Dùng database Neon dành cho môi trường công khai và chỉ chạy seed nếu muốn đưa sản phẩm mẫu lên môi trường đó.
+Tạo **Blueprint** từ repo ở thư mục gốc. `render.yaml` khai báo dịch vụ Node.js, sinh Prisma Client, kiểm tra lịch sử migration và readiness. Cung cấp `DATABASE_URL` của Neon và `CLIENT_URL` là origin HTTPS chính thức của Vercel. Render tự tạo `JWT_SECRET`. Áp dụng migration đang chờ trên database đích bằng `npm run db:migrate -w server` trước khi triển khai bản thay đổi schema. Chạy seed khi muốn đưa sản phẩm mẫu lên môi trường đó.
 
 Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Kiểm tra `/api/health` và `/api/products?limit=1` trên origin đó. Cloudinary và SMTP là các cấu hình tùy chọn trên Render. Với SMTP, đặt `PASSWORD_RESET_URL` bằng URL HTTPS của trang `/reset-password` trên Vercel.
 
