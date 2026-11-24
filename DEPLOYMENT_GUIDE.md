@@ -24,7 +24,7 @@ Kiểm tra migration trên bản staging chứa dữ liệu tương đương và
 ## Vercel
 
 1. Import repo, chọn Root Directory là thư mục gốc và Node.js 22.x. Tạo project để có domain frontend, sau đó đặt domain này vào `CLIENT_URL` ở Render.
-2. Đặt `SMASHZONE_API_ORIGIN` trên Vercel bằng origin HTTPS của Render, không kèm đường dẫn. Dùng `VITE_API_URL=/api` hoặc để mặc định. `vercel.ts` chuyển tiếp API trước khi phục vụ các đường dẫn SPA. [Cấu hình Vercel bằng vercel.ts](https://vercel.com/docs/project-configuration/vercel-ts)
+2. `vercel.ts` mặc định chuyển tiếp API tới `https://smashzone-api-0zra.onrender.com`. Nếu dùng backend khác, đặt `SMASHZONE_API_ORIGIN` trên Vercel bằng origin HTTPS của dịch vụ. Dùng `VITE_API_URL=/api` hoặc để mặc định. [Cấu hình Vercel bằng vercel.ts](https://vercel.com/docs/project-configuration/vercel-ts)
 3. Điền thông tin liên hệ và chính sách đã được chủ cửa hàng duyệt từ mẫu `client/.env.example`. Các giá trị `VITE_*` là dữ liệu công khai trong build frontend.
 4. Khi bật thanh toán trực tuyến, cấu hình Return URL và IPN backend HTTPS theo [VNPAY_SETUP.md](VNPAY_SETUP.md).
 
