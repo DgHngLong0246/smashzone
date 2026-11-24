@@ -234,7 +234,7 @@ Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Ki�
 
 ### Vercel
 
-Import cùng repo, giữ **Root Directory** tại thư mục gốc và chọn Node.js 22.x. Đặt `SMASHZONE_API_ORIGIN` trên Vercel bằng origin HTTPS của Render, bỏ hậu tố `/api`. `vercel.ts` tạo rewrite API và phục vụ `index.html` cho các route React. Giữ `VITE_API_URL=/api` hoặc dùng giá trị mặc định. Đặt `CLIENT_URL` bằng origin Vercel và `COOKIE_CROSS_SITE=false` trên Render để dùng cookie cùng origin.
+Import cùng repo, giữ Root Directory tại thư mục gốc và chọn Node.js 22.x. Cấu hình vercel.json chuyển tiếp /api đến backend Render hiện tại. Đặt CLIENT_URL bằng origin Vercel và COOKIE_CROSS_SITE=false trên Render.
 
 Chạy kiểm tra sau khi cả hai dịch vụ báo deploy thành công:
 
