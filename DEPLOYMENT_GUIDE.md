@@ -4,6 +4,8 @@
 
 Chuẩn bị database riêng cho staging, kiểm thử và production. Dùng URL trực tiếp của PostgreSQL cho Prisma Migrate và biến môi trường `DATABASE_URL` riêng cho từng dịch vụ. Với nhà cung cấp quản lý PostgreSQL, giữ cấu hình TLS theo thông tin kết nối được cấp. Đặt `TEST_DATABASE_URL` riêng cho test, có quyền tạo schema.
 
+Với URL Neon có hậu tố `-pooler` trong hostname, `db:migrate` và `db:status` tự chọn hostname trực tiếp cho tiến trình Prisma Migrate. Có thể đặt `DIRECT_DATABASE_URL` để chỉ định URL migration. API tiếp tục dùng `DATABASE_URL`.
+
 ```powershell
 npm.cmd ci
 npm.cmd run db:validate -w server
