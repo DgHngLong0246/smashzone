@@ -8,7 +8,7 @@ import { money } from '../../utils/format.js'
 
 export default function ManageProducts() {
   const { notify } = useStore()
-  const [filters, setFilters] = useState({ page: 1, visibility: 'active' })
+  const [filters, setFilters] = useState({ page: 1, visibility: 'all' })
   const [pending, setPending] = useState('')
   const request = useResource('/admin/products', filters)
   const categories = useResource('/admin/categories', { limit: 100 }, true)
@@ -35,7 +35,7 @@ export default function ManageProducts() {
       <select name="category" aria-label="Danh mục" disabled={categories.loading || Boolean(categories.error)}>
         <option value="">Mọi danh mục</option>{categories.data?.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select>
-      <select name="visibility" aria-label="Hiển thị">
+      <select name="visibility" aria-label="Hiển thị" defaultValue="all">
         <option value="active">Đang bán</option><option value="inactive">Đã ẩn</option><option value="all">Tất cả</option>
       </select>
       <button className="solid">Tìm kiếm</button>
@@ -44,9 +44,9 @@ export default function ManageProducts() {
     <Resource request={request}>{(items, meta) => <>
       {!items.length ? <Empty title="Không tìm thấy sản phẩm" /> : <div className="panel table-panel"><table>
         <thead><tr><th>Sản phẩm</th><th>Giá</th><th>Tồn kho</th><th>Thao tác</th></tr></thead>
-        <tbody>{items.map(product => <tr key={product.id}><td>{product.name}</td><td>{money(product.price)}</td><td>{product.stock}</td>
+        <tbody>{items.map(product => <tr key={product.id}><td>{product.name}</td><td>{product.price == null ? 'Chờ cập nhật' : money(product.price)}</td><td>{product.stock}</td>
           <td><div className="button-row"><Link to={'/admin/products/' + product.id + '/edit'}>Sửa</Link>
-            <ConfirmButton disabled={Boolean(pending)} message={(product.isActive ? 'Ẩn ' : 'Mở lại ') + product.name + '?'} onConfirm={() => toggle(product)}>{product.isActive ? 'Ẩn' : 'Mở lại'}</ConfirmButton>
+            <ConfirmButton disabled={Boolean(pending) || product.price == null} message={(product.isActive ? 'Ẩn ' : 'Mở lại ') + product.name + '?'} onConfirm={() => toggle(product)}>{product.isActive ? 'Ẩn' : 'Mở lại'}</ConfirmButton>
           </div></td></tr>)}</tbody>
       </table></div>}
       <Pagination meta={meta} onPage={page => setFilters({ ...filters, page })} />

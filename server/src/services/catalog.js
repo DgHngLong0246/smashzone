@@ -2,7 +2,7 @@ import { Prisma } from '@prisma/client'
 import { prisma } from '../config/prisma.js'
 import { HttpError, pageOf } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
-import { categoryFields } from '../../../shared/catalog-fields.mjs'
+import { categoryFields, priceRanges } from '../../../shared/catalog-fields.mjs'
 import { availableBundles, bundleParts, bundleStock, componentSnapshot, validateParts } from './inventory.js'
 import { touchImages } from './images.js'
 
@@ -38,7 +38,7 @@ export async function catalogFacets(slug) {
   if (!fields.length) return []
   const products = await prisma.product.findMany({
     where: { categoryId: category.id, isActive: true },
-    select: { specifications: true, variants: { where: { isActive: true, stock: { gt: 0 } }, select: { options: true } } },
+    select: { specifications: true, variants: { where: { isActive: true }, select: { options: true } } },
   })
   return fields.flatMap(([key, [label, scope]]) => {
     const values = [...new Set(products.flatMap(product => scope === 'variant'
@@ -54,13 +54,17 @@ async function attributeFilter(category, input) {
   const fields = categoryFields[record?.slug] ?? {}
   const specs = []
   const variant = []
-  const seen = new Set()
+  const groups = new Map()
   for (const [key, value] of new URLSearchParams(input)) {
-    if (!Object.hasOwn(fields, key) || seen.has(key) || !value.trim() || value.length > 240) throw new HttpError(400, 'Bộ lọc thông số không hợp lệ.')
-    seen.add(key)
+    if (!Object.hasOwn(fields, key) || !value.trim() || value.length > 240) throw new HttpError(400, 'Bộ lọc thông số không hợp lệ.')
+    if (!groups.has(key)) groups.set(key, new Set())
+    groups.get(key).add(value)
+  }
+  for (const [key, values] of groups) {
     const [label, scope] = fields[key]
-    const productValue = { specifications: { path: [label], equals: value } }
-    if (scope === 'variant') variant.push({ productValue, options: { options: { path: [label], equals: value } } })
+    const match = field => ({ OR: [...values].map(value => ({ [field]: { path: [label], equals: value } })) })
+    const productValue = match('specifications')
+    if (scope === 'variant') variant.push({ productValue, options: match('options') })
     else specs.push(productValue)
   }
   if (variant.length) {
@@ -68,7 +72,7 @@ async function attributeFilter(category, input) {
       const fromVariant = variant.filter((_, index) => mask & (1 << index)).map(entry => entry.options)
       const fromProduct = variant.filter((_, index) => !(mask & (1 << index))).map(entry => entry.productValue)
       return { AND: [...fromProduct, ...(fromVariant.length
-        ? [{ variants: { some: { isActive: true, stock: { gt: 0 }, AND: fromVariant } } }] : [])] }
+        ? [{ variants: { some: { isActive: true, AND: fromVariant } } }] : [])] }
     })
     specs.push({ OR: combinations })
   }
@@ -121,22 +125,37 @@ async function loadBestSellers(period) {
 }
 
 export async function listProducts(filters, admin = false) {
-  const { q, category, brand, min, max, stock, sort, visibility, page, limit, promo, attrs, bundle } = filters
+  const { q, category, brand, brands, prices, min, max, stock, sort, visibility, page, limit, promo, attrs, bundle } = filters
   const slugQuery = q && slugText(q)
+  const searchMatches = slugQuery ? await prisma.$queryRaw`
+    SELECT p.id FROM "Product" p JOIN "Brand" b ON b.id = p."brandId"
+    WHERE EXISTS (
+      SELECT 1 FROM unnest(ARRAY[p.name, p."modelCode", b.name]) AS terms(term)
+      WHERE strpos(trim(BOTH '-' FROM regexp_replace(
+        replace(regexp_replace(lower(normalize(term, NFD)), U&'[\\0300-\\036f]', '', 'g'), 'đ', 'd'),
+        '[^a-z0-9]+', '-', 'g')), ${slugQuery}) > 0
+    )
+  ` : []
   const visible = admin && visibility === 'all' ? {} : { isActive: !admin || visibility === 'active' }
   const availability = stock ? await availableInventory() : null
   const where = {
     ...visible,
+    archived: false,
     ...(q && { OR: [
       { name: { contains: q, mode: 'insensitive' } },
-      ...(slugQuery ? [{ slug: { contains: slugQuery } }] : []),
+      { modelCode: { contains: q, mode: 'insensitive' } },
+      { variants: { some: { isActive: true, sku: { contains: q, mode: 'insensitive' } } } },
+      ...(searchMatches.length ? [{ id: { in: searchMatches.map(item => item.id) } }] : []),
     ] }),
     ...((category || !admin) && { category: { ...(!admin && { isActive: true }), ...(category && { OR: [{ id: category }, { slug: category }] }) } }),
-    ...(brand && { brand: { OR: [{ id: brand }, { slug: brand }] } }),
+    ...((brand || brands) && { brand: { OR: (brands?.split(',') ?? [brand]).flatMap(value => [{ id: value }, { slug: value }]) } }),
     ...((min !== undefined || max !== undefined) && { price: { gte: min, lte: max } }),
     ...(promo && { originalPrice: { gt: prisma.product.fields.price } }),
     ...(bundle && { isBundle: true }),
-    AND: [...await attributeFilter(category, attrs), ...(availability ? [stock === 'available' ? availability : { NOT: availability }] : [])],
+    AND: [...await attributeFilter(category, attrs), ...(prices ? [{ OR: prices.split(',').map(index => {
+      const { min: gte, max: lte } = priceRanges[index]
+      return { price: { gte, lte } }
+    }) }] : []), ...(availability ? [stock === 'available' ? availability : { NOT: availability }] : [])],
   }
   const orderBy = {
     newest: { createdAt: 'desc' }, popular: { soldCount: 'desc' },
@@ -160,9 +179,12 @@ export function writeProduct(id, body) {
     if (components) await validateParts(tx, id, components)
     if (stringing && category.slug !== 'vot-cau-long') throw new HttpError(400, 'Dịch vụ căng dây chỉ áp dụng cho vợt.')
     const hasVariants = old ? old.variants.length > 0 : Boolean(variants?.length)
-    const price = fields.price ?? old?.price
+    if (old?.archived) throw new HttpError(409, 'Sản phẩm đã được lưu trữ.')
+    const price = fields.price === undefined ? old?.price : fields.price
+    const isActive = fields.isActive ?? old?.isActive ?? true
+    if (price == null && isActive) throw new HttpError(400, 'Nhập giá trước khi đăng bán.')
     const original = fields.originalPrice === undefined ? old?.originalPrice : fields.originalPrice
-    if (original != null && new Prisma.Decimal(original).lt(price)) {
+    if (original != null && (price == null || new Prisma.Decimal(original).lt(price))) {
       throw new HttpError(400, 'Giá gốc phải lớn hơn hoặc bằng giá bán.')
     }
     if (hasVariants && stock) throw new HttpError(400, 'Tồn kho được nhập theo từng biến thể.')

@@ -38,7 +38,7 @@ export function ProductImage({ product, index = 0, ...props }) {
 export function Price({ product }) {
   return (
     <div className="price">
-      <strong>{money(product.price)}</strong>
+      <strong>{money(product.price)}{product.category?.slug === 'cau-long' && ' / ống'}</strong>
       {Number(product.originalPrice) > Number(product.price) &&
         <del>{money(product.originalPrice)}</del>}
     </div>

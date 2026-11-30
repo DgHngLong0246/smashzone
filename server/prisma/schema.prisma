@@ -87,7 +87,10 @@ model Product {
   name           String
   slug           String           @unique
   description    String
-  price          Decimal          @db.Decimal(14, 2)
+  price          Decimal?         @db.Decimal(14, 2)
+  modelCode      String?
+  catalogKey     String?          @unique
+  archived       Boolean          @default(false)
   originalPrice  Decimal?         @db.Decimal(14, 2)
   // For products with variants, inventory lives on ProductVariant.
   stock          Int              @default(0)

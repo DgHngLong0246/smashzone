@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { prisma } from '../config/prisma.js'
 import { authenticate, adminOnly } from '../middleware/auth.js'
-import { availableInventory, catalogFacets, getProduct, listProducts, slugify, writeProduct } from '../services/catalog.js'
+import { catalogFacets, getProduct, listProducts, slugify, writeProduct } from '../services/catalog.js'
 import { touchImages } from '../services/images.js'
 import { HttpError, identifier, ok, paging, pageOf, sendPage } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
@@ -13,7 +13,7 @@ products.get('/:slug', async (req, res) => ok(res, await getProduct({ slug: iden
 products.post('/', authenticate, adminOnly, async (req, res) => ok(res, await writeProduct(null, productWrite.parse(req.body)), 201))
 products.patch('/:id', authenticate, adminOnly, async (req, res) => ok(res, await writeProduct(identifier.parse(req.params.id), productPatch.parse(req.body))))
 products.delete('/:id', authenticate, adminOnly, async (req, res) => {
-  await prisma.product.update({ where: { id: identifier.parse(req.params.id) }, data: { isActive: false } })
+  await prisma.product.update({ where: { id: identifier.parse(req.params.id), archived: false }, data: { isActive: false } })
   return ok(res, null)
 })
 
@@ -24,8 +24,9 @@ function taxonomy(modelName, relationKey, schema) {
     ...paging.parse(req.query),
     ...(modelName === 'category' && {
       where: { isActive: true },
-      include: { _count: { select: { products: { where: { isActive: true, ...await availableInventory() } } } } },
+      include: { _count: { select: { products: { where: { isActive: true } } } } },
     }),
+    ...(modelName === 'brand' && { include: { _count: { select: { products: { where: { isActive: true, category: { isActive: true } } } } } } }),
     orderBy: [...(modelName === 'category' ? [{ sortOrder: 'asc' }] : []), { name: 'asc' }, { id: 'asc' }],
   })))
   router.post('/', authenticate, adminOnly, async (req, res) => {

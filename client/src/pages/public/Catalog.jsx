@@ -4,17 +4,21 @@ import { Empty, Loading, NotFound, Page, Pagination, RequestError, Resource } fr
 import { ProductGrid, ProductImage } from '../../components/products/ProductCard.jsx'
 import { useResource, useTaxonomy } from '../../hooks/useResource.js'
 import Storefront from './Storefront.jsx'
-import { categoryFields } from '../../../../shared/catalog-fields.mjs'
+import { categoryFields, garmentTypes, priceRanges } from '../../../../shared/catalog-fields.mjs'
 import { money } from '../../utils/format.js'
 
 const pageSize = 12
-const priceRanges = [
-  { label: 'Dưới 500.000 ₫', max: 499999.99 },
-  { label: '500.000 ₫ – dưới 1,5 triệu ₫', min: 500000, max: 1499999.99 },
-  { label: '1,5 – dưới 3 triệu ₫', min: 1500000, max: 2999999.99 },
-  { label: '3 – dưới 5 triệu ₫', min: 3000000, max: 4999999.99 },
-  { label: 'Từ 5 triệu ₫', min: 5000000 },
-]
+function CheckboxGroup({ title, name, options, selected }) {
+  return <fieldset className="filter-group">
+    <legend>{title}</legend>
+    <div className="filter-options">
+      {options.map(([value, label]) => <label key={value}>
+        <input type="checkbox" name={name} value={value} defaultChecked={selected.includes(value)} />
+        <span>{label}</span>
+      </label>)}
+    </div>
+  </fieldset>
+}
 
 export default function Catalog() {
   const { slug } = useParams()
@@ -31,14 +35,22 @@ function ProductListing({ slug }) {
   const comparison = useRef(null)
   const [compared, setCompared] = useState([])
   const filters = Object.fromEntries(params)
-  const currentMin = filters.min === undefined ? undefined : Number(filters.min)
-  const currentMax = filters.max === undefined ? undefined : Number(filters.max)
-  const priceIndex = priceRanges.findIndex(range => range.min === currentMin && range.max === currentMax)
-  const priceRange = priceIndex >= 0 ? String(priceIndex) : params.has('min') || params.has('max') ? 'custom' : ''
   const attributes = new URLSearchParams(filters.attrs)
   const category = taxonomy.categories.find(item => item.slug === slug)
-  const facets = useResource(slug ? '/categories/' + encodeURIComponent(slug) + '/facets' : null)
+  const selectedCategory = category ?? taxonomy.categories.find(item => [item.slug, item.id].includes(filters.category))
+  const facets = useResource(selectedCategory ? '/categories/' + encodeURIComponent(selectedCategory.slug) + '/facets' : null)
   const request = useResource('/products', { ...filters, ...(slug && { category: slug }), limit: pageSize })
+  const brands = filters.brands?.split(',') ?? (filters.brand ? [filters.brand] : [])
+  const prices = filters.prices?.split(',') ?? []
+  const activeGroups = [
+    ...(filters.q ? [['Tìm kiếm', filters.q]] : []),
+    ...(selectedCategory && !category ? [['Danh mục', selectedCategory.name]] : []),
+    ...brands.map(value => ['Thương hiệu', taxonomy.brands.find(item => [item.id, item.slug].includes(value))?.name ?? value]),
+    ...prices.flatMap(value => priceRanges[value] ? [['Mức giá', priceRanges[value].label]] : []),
+    ...(filters.min || filters.max ? [['Mức giá', [filters.min, filters.max].filter(Boolean).map(money).join(' – ')]] : []),
+    ...(filters.stock ? [['Tồn kho', filters.stock === 'available' ? 'Còn hàng' : 'Hết hàng']] : []),
+    ...[...attributes].map(([key, value]) => [categoryFields[selectedCategory?.slug]?.[key]?.[0] ?? 'Thông số', value]),
+  ]
   if (taxonomy.loading) return <Loading />
   if (taxonomy.error) return <Page title="Sản phẩm"><RequestError error={taxonomy.error} retry={taxonomy.reload} /></Page>
   if (slug && !category) return <NotFound />
@@ -46,14 +58,16 @@ function ProductListing({ slug }) {
   function submit(event) {
     event.preventDefault()
     const entries = [...new FormData(event.currentTarget)].filter(([, value]) => value.trim())
-    const next = new URLSearchParams(entries.filter(([name]) => name !== 'priceRange' && !name.startsWith('attr:')))
-    const chosenRange = entries.find(([name]) => name === 'priceRange')?.[1]
-    const bounds = chosenRange === 'custom' ? filters : priceRanges[chosenRange]
-    for (const key of ['min', 'max']) {
-      if (bounds?.[key] !== undefined) next.set(key, bounds[key])
+    const next = new URLSearchParams(entries.filter(([name]) => !['brands', 'prices'].includes(name) && !name.startsWith('attr:')))
+    for (const name of ['brands', 'prices']) {
+      const values = entries.filter(([key]) => key === name).map(([, value]) => value)
+      if (values.length) next.set(name, values.join(','))
+    }
+    if (!next.has('prices')) {
+      for (const key of ['min', 'max']) if (params.has(key)) next.set(key, params.get(key))
     }
     const attrs = new URLSearchParams(entries.filter(([name]) => name.startsWith('attr:')).map(([name, value]) => [name.slice(5), value]))
-    if (attrs.size) next.set('attrs', attrs.toString())
+    if (attrs.size && (category || next.get('category') === (params.get('category') ?? null))) next.set('attrs', attrs.toString())
     setParams(next)
     drawer.current?.close()
   }
@@ -67,18 +81,15 @@ function ProductListing({ slug }) {
   const reset = category ? '/products/category/' + category.slug : '/products/all'
   const controls = <form key={params.toString().replace(/(?:^|&)page=[^&]*/g, '')} className="panel filters" onSubmit={submit}>
         <h2>Bộ lọc</h2>
-        <label className="field">Tìm kiếm<input name="q" type="search" defaultValue={filters.q} /></label>
+        <label className="field">Tìm kiếm<input name="q" type="search" placeholder="Tên, mã mẫu, thương hiệu" defaultValue={filters.q} /></label>
         {!category && <label className="field">Danh mục<select name="category" defaultValue={filters.category ?? ''}>
-          <option value="">Tất cả</option>{taxonomy.categories.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          <option value="">Tất cả</option>{taxonomy.categories.map(item => <option key={item.id} value={filters.category === item.id ? item.id : item.slug}>{item.name}</option>)}
         </select></label>}
-        <label className="field">Thương hiệu<select name="brand" defaultValue={filters.brand ?? ''}>
-          <option value="">Tất cả</option>{taxonomy.brands.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        <label className="field">Khoảng giá<select name="priceRange" defaultValue={priceRange}>
-          <option value="">Tất cả mức giá</option>
-          {priceRanges.map((range, index) => <option key={range.label} value={index}>{range.label}</option>)}
-          {priceRange === 'custom' && <option value="custom">Khoảng giá từ liên kết</option>}
-        </select></label>
+        <CheckboxGroup title="Chọn mức giá" name="prices" selected={prices}
+          options={priceRanges.map((range, index) => [String(index), range.label])} />
+        <CheckboxGroup title="Thương hiệu" name="brands"
+          selected={taxonomy.brands.filter(item => brands.includes(item.id) || brands.includes(item.slug)).map(item => item.slug)}
+          options={taxonomy.brands.filter(item => item._count?.products > 0).map(item => [item.slug, item.name])} />
         <label className="field">Tồn kho<select name="stock" defaultValue={filters.stock ?? ''}>
           <option value="">Tất cả</option><option value="available">Còn hàng</option><option value="soldout">Hết hàng</option>
         </select></label>
@@ -89,16 +100,29 @@ function ProductListing({ slug }) {
         {filters.promo && <input type="hidden" name="promo" value={filters.promo} />}
         {filters.bundle && <input type="hidden" name="bundle" value={filters.bundle} />}
         {facets.error && <RequestError error={facets.error} retry={facets.reload} />}
-        {facets.data?.map(field => <label className="field" key={field.key}>{field.label}
-          <select name={'attr:' + field.key} defaultValue={attributes.get(field.key) ?? ''}>
-            <option value="">Tất cả</option>{field.values.map(value => <option key={value}>{value}</option>)}
-          </select></label>)}
+        {facets.data?.map(field => <CheckboxGroup key={field.key} title={field.label}
+          name={'attr:' + field.key} selected={attributes.getAll(field.key)}
+          options={field.values.map(value => [value, value])} />)}
         <button className="solid">Áp dụng</button><Link to={reset} onClick={() => drawer.current?.close()}>Xóa bộ lọc</Link>
       </form>
   return <Page title={category?.name || (filters.promo ? 'Khuyến mãi' : filters.bundle ? 'Combo cầu lông' : 'Sản phẩm')}>
     <nav className="breadcrumbs" aria-label="Đường dẫn"><Link to="/">Trang chủ</Link> / <Link to="/products">Danh mục</Link>
       {category && <span aria-current="page"> / {category.name}</span>}</nav>
     {category?.description && <p className="category-description">{category.description}</p>}
+    {selectedCategory?.slug === 'quan-ao-cau-long' && <nav className="garment-links" aria-label="Loại trang phục">
+      {[null, ...garmentTypes].map(type => {
+        const next = new URLSearchParams(params)
+        const attrs = new URLSearchParams(filters.attrs)
+        attrs.delete('garment')
+        if (type) attrs.append('garment', type)
+        if (attrs.size) next.set('attrs', attrs.toString())
+        else next.delete('attrs')
+        next.delete('page')
+        const active = type ? attributes.getAll('garment').includes(type) : !attributes.has('garment')
+        return <Link className={active ? 'solid' : 'outline'} aria-current={active ? 'true' : undefined}
+          key={type ?? 'all'} to={{ search: next.toString() }}>{type ?? 'Tất cả'}</Link>
+      })}
+    </nav>}
     <button type="button" className="outline show-filters" onClick={() => drawer.current.showModal()}>Bộ lọc và sắp xếp</button>
     <dialog className="filter-drawer" aria-label="Bộ lọc sản phẩm" ref={drawer}>
       <button type="button" className="outline" onClick={() => drawer.current.close()}>Đóng bộ lọc</button>
@@ -106,7 +130,12 @@ function ProductListing({ slug }) {
     </dialog>
     <div className="catalog-layout">
       <aside className="catalog-sidebar">{controls}</aside>
-      <div><Resource request={request}>{(items, meta) => <>
+      <div>
+        {activeGroups.length > 0 && <div className="active-filters" aria-label="Đang lọc theo">
+          {activeGroups.map(([label, value]) => <span key={label + value}>{label} · {value}</span>)}
+          <Link to={reset}>Xóa bộ lọc</Link>
+        </div>}
+        <Resource request={request}>{(items, meta) => <>
         <p className="result-count" aria-live="polite">{meta.total} sản phẩm</p>
         {slug === 'vot-cau-long' && <div className="comparison-toolbar">
           <div className="button-row">{compared.map(item => <button type="button" key={item.id} className="outline"

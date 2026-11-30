@@ -52,6 +52,7 @@ export function selectCheckoutItems(cart, itemIds, buyQuantity) {
   if (itemIds && (selected.length !== itemIds.length || selected.some(item => buyQuantity > item.quantity))) {
     throw new HttpError(409, 'Các mặt hàng đã chọn không còn đủ số lượng trong giỏ.')
   }
+  if (selected.some(item => item.product.price === null)) throw new HttpError(409, 'Sản phẩm chưa có giá bán.')
   return buyQuantity ? selected.map(item => ({ ...item, quantity: buyQuantity, remaining: item.quantity - buyQuantity })) : selected
 }
 
@@ -63,7 +64,7 @@ export async function cartView(userId) {
     return { ...item, product: { ...product, stock, hasVariants: _count.variants > 0,
       ...(product.isBundle && { components: bundleParts.map(part => componentSnapshot(part)) }) }, available: item.quantity <= stock }
   })
-  return { id: cart?.id ?? null, items, count: items.reduce((sum, item) => sum + item.quantity, 0), ...amountFor(items) }
+  return { id: cart?.id ?? null, items, count: items.reduce((sum, item) => sum + item.quantity, 0), ...amountFor(items.filter(item => item.product.price !== null)) }
 }
 
 function cartWrite(work) {

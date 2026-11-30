@@ -7,7 +7,7 @@ import { Field, Loading, Page, RequestError, Resource } from '../../components/c
 import { useStore } from '../../contexts/StoreContext.jsx'
 import { useResource, useTaxonomy } from '../../hooks/useResource.js'
 import { api, applyFormError } from '../../services/api.js'
-import { categoryFields } from '../../../../shared/catalog-fields.mjs'
+import { categoryFields, garmentTypes } from '../../../../shared/catalog-fields.mjs'
 
 const lines = value => value.split('\n').map(line => line.trim()).filter(Boolean)
 const readPairs = value => Object.fromEntries(lines(value).map(line => {
@@ -29,7 +29,9 @@ const schema = z.object({
   description: z.string().trim().min(5, 'Nhập mô tả sản phẩm.').max(4000),
   categoryId: z.string().min(1, 'Chọn danh mục.'),
   brandId: z.string().min(1, 'Chọn thương hiệu.'),
-  price: price.refine(value => value > 0, 'Giá bán phải lớn hơn 0.'),
+  modelCode: z.string().trim().max(150).transform(value => value || null),
+  isActive: z.boolean(),
+  price: price.transform(value => value || null),
   originalPrice: price, stock,
   specifications: pairs(80, 240).transform(readPairs),
   stringing: z.object({
@@ -56,7 +58,8 @@ const schema = z.object({
     stock, isActive: z.boolean(),
     price: price.transform(value => value || null),
   })).max(50),
-}).refine(values => !values.originalPrice || values.originalPrice >= values.price, { path: ['originalPrice'], message: 'Giá gốc phải lớn hơn hoặc bằng giá bán.' })
+}).refine(values => !values.isActive || values.price !== null, { path: ['price'], message: 'Nhập giá trước khi đăng bán.' })
+  .refine(values => !values.originalPrice || (values.price !== null && values.originalPrice >= values.price), { path: ['originalPrice'], message: 'Giá gốc phải lớn hơn hoặc bằng giá bán.' })
   .refine(values => !values.isBundle || values.components.length >= 2, { path: ['components'], message: 'Combo cần ít nhất hai thành phần.' })
 
 function Editor({ product, taxonomy }) {
@@ -66,6 +69,7 @@ function Editor({ product, taxonomy }) {
   const [uploading, setUploading] = useState(false)
   const form = useForm({ resolver: zodResolver(schema), defaultValues: {
     name: product?.name ?? '', description: product?.description ?? '',
+    modelCode: product?.modelCode ?? '', isActive: product?.isActive ?? true,
     categoryId: product?.categoryId ?? '', brandId: product?.brandId ?? '',
     price: product?.price ?? '', originalPrice: product?.originalPrice ?? '', stock: product?.hasVariants ? 0 : (product?.stock ?? 0),
     images: (product?.images ?? []).map(item => item.imageUrl).join('\n'),
@@ -90,13 +94,23 @@ function Editor({ product, taxonomy }) {
 
   function attributeInputs(path, attributes) {
     const values = readPairs(form.watch(path) ?? '')
-    return attributes.map(([label]) => <label className="field" key={label}>{label}
-      <input value={values[label] ?? ''} maxLength={path === 'specifications' ? 240 : 100} onChange={event => {
+    return attributes.map(([label]) => {
+      const value = values[label] ?? ''
+      function change(event) {
         const next = { ...values, [label]: event.target.value }
         if (!event.target.value) delete next[label]
         form.setValue(path, formatPairs(next), { shouldDirty: true, shouldValidate: true })
-      }} />
-    </label>)
+      }
+      return <label className="field" key={label}>{label}
+        {label === categoryFields['quan-ao-cau-long'].garment[0]
+          ? <select value={value} onChange={change}>
+              <option value="">Chọn nhóm</option>
+              {value && !garmentTypes.includes(value) && <option>{value}</option>}
+              {garmentTypes.map(type => <option key={type}>{type}</option>)}
+            </select>
+          : <input value={value} maxLength={path === 'specifications' ? 240 : 100} onChange={change} />}
+      </label>
+    })
   }
 
   async function upload(event) {
@@ -137,10 +151,16 @@ function Editor({ product, taxonomy }) {
     } catch (error) { applyFormError(form, error) }
   }
 
+  const imageUrls = [...new Set(lines(form.watch('images') ?? ''))]
+  function updateImages(next) {
+    form.setValue('images', next.join('\n'), { shouldDirty: true, shouldValidate: true })
+  }
   const disabled = uploading || isSubmitting
   return <Page title={product ? 'Sửa sản phẩm' : 'Thêm sản phẩm'} actions={<Link className="outline" to="/admin/products">Về danh sách</Link>}>
     <form className="panel form-stack" onSubmit={form.handleSubmit(submit)} noValidate>
       <Field label="Tên sản phẩm" error={errors.name}><input {...register('name')} /></Field>
+      <Field label="Mã mẫu" error={errors.modelCode}><input {...register('modelCode')} /></Field>
+      <label><input type="checkbox" {...register('isActive')} /> Hiển thị cho khách</label>
       {!product && <label><input type="checkbox" {...register('isBundle')} onChange={event => {
         form.setValue('isBundle', event.target.checked)
         if (event.target.checked) {
@@ -218,6 +238,22 @@ function Editor({ product, taxonomy }) {
         <button type="button" className="outline self-start" disabled={disabled || fields.length >= 50} onClick={() => append({ sku: '', options: '', stock: 0, isActive: true, price: '' })}>Thêm biến thể</button>
       </section>}
       <Field label="URL ảnh, mỗi dòng một ảnh" error={errors.images}><textarea rows="3" {...register('images')} /></Field>
+      {imageUrls.length > 0 && <ul className="editor-image-list">
+        {imageUrls.map((url, index) => <li key={url}>
+          {isImage(url) && <img src={url} alt={'Ảnh sản phẩm ' + (index + 1)} />}
+          <div className="button-row">
+            {index === 0 ? <span>Ảnh đại diện</span> : <button type="button" className="outline" disabled={disabled}
+              onClick={() => updateImages([url, ...imageUrls.filter(item => item !== url)])}>Đặt làm đại diện</button>}
+            <button type="button" className="outline" disabled={disabled || index === 0} onClick={() => {
+              const next = [...imageUrls]
+              next.splice(index - 1, 2, url, next[index - 1])
+              updateImages(next)
+            }}>Di chuyển lên</button>
+            <button type="button" className="outline" disabled={disabled}
+              onClick={() => updateImages(imageUrls.filter(item => item !== url))}>Xóa ảnh</button>
+          </div>
+        </li>)}
+      </ul>}
       <Field label={uploading ? 'Đang tải ảnh…' : 'Tải ảnh JPEG, PNG hoặc WebP'}><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={disabled} onChange={upload} /></Field>
       <div className="form-grid">{attributeInputs('specifications', categoryAttributes.filter(([, scope]) => scope !== 'variant' || !variantInventory))}</div>
       <Field label="Thông số, mỗi dòng theo dạng Tên = Giá trị" error={errors.specifications}><textarea rows="5" {...register('specifications')} /></Field>

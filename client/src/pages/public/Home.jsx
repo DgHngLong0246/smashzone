@@ -84,7 +84,6 @@ function Showcase({ title, params, path = '/products', actions }) {
 
 export default function Home() {
   const categories = useResource('/categories', { limit: 8 })
-  const brands = useResource('/brands', { limit: 8 })
   const banners = useResource('/shopping/banners')
   const [period, setPeriod] = useState('30')
 
@@ -97,7 +96,7 @@ export default function Home() {
       <section className="wrap store-section">
         <div className="section-heading">
           <h2>Danh mục sản phẩm</h2>
-          <Link to="/products">Xem danh mục</Link>
+          <Link to="/products/all">Xem danh mục</Link>
         </div>
         <Resource request={categories}>
           {items => (
@@ -107,7 +106,6 @@ export default function Home() {
                   <Link to={'/products/category/' + category.slug}>
                     {category.imageUrl &&
                       <img src={category.imageUrl} alt="" loading="lazy" decoding="async" />}
-                    <span className="category-count-badge">{category._count.products}</span>
                     <span>
                       <strong>{category.name}</strong>
                       <small>{category._count.products} sản phẩm</small>
@@ -150,25 +148,6 @@ export default function Home() {
             ))}
           </ul>
         </section>}
-
-      {/* Thương hiệu nổi bật */}
-      <section className="wrap store-section">
-        <div className="section-heading">
-          <h2>Thương hiệu nổi bật</h2>
-          <Link to="/brands">Xem thương hiệu</Link>
-        </div>
-        <Resource request={brands}>
-          {items => (
-            <div className="home-brand-row">
-              {items.map(brand => (
-                <Link key={brand.id} className="home-brand-card" to={'/products?brand=' + brand.id}>
-                  {brand.name}
-                </Link>
-              ))}
-            </div>
-          )}
-        </Resource>
-      </section>
 
       {/* Đang khuyến mãi */}
       <Showcase title="Đang khuyến mãi" params={{ promo: 'true', limit: 4 }} />

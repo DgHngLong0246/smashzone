@@ -118,7 +118,7 @@ Phase 2 từng lưu tài khoản, sản phẩm và đơn demo dưới khóa `sma
 
 - `server/prisma/schema.prisma` định nghĩa các model, quan hệ, chỉ mục và enum. Sản phẩm đơn dùng `Product.stock`. Sản phẩm có biến thể lưu tồn kho ở từng `ProductVariant`; tồn hiển thị là tổng tồn của các biến thể đang bán.
 - `server/prisma/migrations/` tạo bảng và thêm các ràng buộc SQL cho giỏ hàng, số lượng và tiền. Khóa ngoại ghép đảm bảo biến thể trên dòng giỏ hoặc dòng đơn thuộc đúng sản phẩm.
-- `server/prisma/seed.js` tạo 21 sản phẩm, 8 danh mục, 5 thương hiệu, ảnh minh họa và biến thể. Seed dựa vào slug để có thể chạy lại mà giữ giá và tồn kho hiện có của các bản ghi cùng slug. Chạy seed trên cơ sở dữ liệu phát triển hoặc thử nghiệm.
+- `server/prisma/seed.js` thay danh mục bán hàng bằng 72 mặt hàng trong `server/prisma/catalog-products.txt`. Lệnh xóa sản phẩm cũ không còn tham chiếu và lưu trữ sản phẩm cũ còn tham chiếu. Chạy lại giữ các sửa đổi của admin trên mặt hàng đã nhập. Chỉ chạy lệnh thay danh mục trên cơ sở dữ liệu phát triển hoặc kiểm thử.
 - `server/src/config/prisma.js` cung cấp Prisma Client dùng chung cho script và API sắp triển khai. `server/prisma/create-admin.js` tạo quản trị viên bằng bcrypt và báo lỗi nếu email đã tồn tại.
 
 ### Kết nối và migration
@@ -228,7 +228,7 @@ Trong **Quản trị → Đơn hàng**, admin có thể bấm **Xác nhận đơ
 
 ### Render
 
-Tạo **Blueprint** từ repo ở thư mục gốc. `render.yaml` khai báo dịch vụ Node.js, sinh Prisma Client, kiểm tra lịch sử migration và readiness. Cung cấp `DATABASE_URL` của Neon và `CLIENT_URL` là origin HTTPS chính thức của Vercel. Render tự tạo `JWT_SECRET`. Áp dụng migration đang chờ trên database đích bằng `npm run db:migrate -w server` trước khi triển khai bản thay đổi schema. Chạy seed khi muốn đưa sản phẩm mẫu lên môi trường đó.
+Tạo **Blueprint** từ repo ở thư mục gốc. `render.yaml` khai báo dịch vụ Node.js, sinh Prisma Client, kiểm tra lịch sử migration và readiness. Cung cấp `DATABASE_URL` của Neon và `CLIENT_URL` là origin HTTPS chính thức của Vercel. Render tự tạo `JWT_SECRET`. Áp dụng migration đang chờ trên database đích bằng `npm run db:migrate -w server` trước khi triển khai bản thay đổi schema. Lệnh seed thay danh mục hiện có và được dùng để nạp mẫu ở môi trường phát triển hoặc kiểm thử.
 
 Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Kiểm tra `/api/health` và `/api/products?limit=1` trên origin đó. Cloudinary và SMTP là các cấu hình tùy chọn trên Render. Với SMTP, đặt `PASSWORD_RESET_URL` bằng URL HTTPS của trang `/reset-password` trên Vercel.
 

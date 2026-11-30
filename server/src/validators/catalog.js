@@ -15,6 +15,8 @@ const variant = z.strictObject({
 
 export const productQuery = paging.extend({
   q: search, category: identifier.optional(), brand: identifier.optional(),
+  brands: z.string().max(2500).optional(),
+  prices: z.string().regex(/^[0-4](?:,[0-4]){0,4}$/).optional(),
   min: z.coerce.number().min(0).max(9999999999).optional(),
   max: z.coerce.number().min(0).max(9999999999).optional(),
   stock: z.enum(['available', 'soldout']).optional(),
@@ -31,7 +33,8 @@ export const image = z.strictObject({
 })
 
 export const productWrite = z.strictObject({
-  name, description, categoryId: identifier, brandId: identifier, price,
+  name, description, categoryId: identifier, brandId: identifier, price: price.nullable(),
+  modelCode: z.string().trim().max(150).nullable().optional(),
   originalPrice: price.nullable().optional(), stock: stockCount.optional(), isActive: z.boolean().optional(),
   specifications: z.record(z.string().max(80), z.string().max(240)).nullable().optional(),
   variants: z.array(variant).max(50).optional(),
