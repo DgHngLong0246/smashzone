@@ -46,22 +46,30 @@ export async function seedCatalog() {
       categoryIds.push(id)
     }
 
-    const brandIds = new Map()
-    for (const name of [...knownBrands, 'Chưa cập nhật']) {
-      const slug = slugify(name)
-      const brand = await tx.brand.upsert({ where: { slug }, create: { name, slug }, update: {} })
-      brandIds.set(name, brand.id)
-    }
+    const brands = [...knownBrands, 'Chưa cập nhật'].map(name => ({ name, slug: slugify(name) }))
+    await tx.brand.createMany({ data: brands, skipDuplicates: true })
+    const existingBrands = await tx.brand.findMany({
+      where: { slug: { in: brands.map(brand => brand.slug) } }, select: { id: true, slug: true },
+    })
+    const brandIds = new Map(existingBrands.map(brand => [brand.slug, brand.id]))
 
+    const keys = products.map(product => product.key)
+    const existingProducts = await tx.product.findMany({
+      where: { OR: [{ catalogKey: { in: keys } }, { slug: { in: keys } }] },
+      select: { id: true, slug: true, name: true, isBundle: true, catalogKey: true },
+    })
+    const byKey = new Map(existingProducts.map(item => [item.catalogKey, item]))
+    const bySlug = new Map(existingProducts.map(item => [item.slug, item]))
     const protectedIds = []
+    const newProducts = []
+    const reusedIds = []
     for (const { name, price, feature, index, key } of products) {
-      const imported = await tx.product.findUnique({ where: { catalogKey: key }, select: { id: true } })
+      const imported = byKey.get(key)
       if (imported) {
         protectedIds.push(imported.id)
         continue
       }
 
-      const slug = slugify(name)
       const brand = knownBrands.find(value => (' ' + name.toLowerCase() + ' ').includes(' ' + value.toLowerCase() + ' '))
       const specs = {}
       if (feature) {
@@ -72,23 +80,29 @@ export async function seedCatalog() {
           if (name === 'Kizuna Z66') specs['Đường kính dây'] = '0,66 mm'
         }
       }
-      const existing = await tx.product.findUnique({ where: { slug }, select: { id: true, name: true, isBundle: true, catalogKey: true } })
+      const existing = bySlug.get(key)
       const data = {
         catalogKey: key, name, price, originalPrice: null, isActive: price !== null, archived: false,
         description: index === 2 || !feature ? name : name + ' — ' + feature,
         specifications: Object.keys(specs).length ? specs : Prisma.DbNull,
-        categoryId: categoryIds[index], brandId: brandIds.get(brand ?? 'Chưa cập nhật'),
+        categoryId: categoryIds[index], brandId: brandIds.get(slugify(brand ?? 'Chưa cập nhật')),
       }
       if (existing && existing.name === name && !existing.isBundle && !existing.catalogKey) {
-        await tx.productImage.deleteMany({
-          where: { productId: existing.id, imageUrl: { startsWith: '/images/category-' } },
-        })
-        protectedIds.push((await tx.product.update({ where: { id: existing.id }, data })).id)
+        await tx.product.update({ where: { id: existing.id }, data })
+        reusedIds.push(existing.id)
+        protectedIds.push(existing.id)
       } else {
-        protectedIds.push((await tx.product.create({
-          data: { ...data, slug: existing ? slug + '-catalog' : slug },
-        })).id)
+        newProducts.push({ ...data, slug: existing ? key + '-catalog' : key })
       }
+    }
+    if (reusedIds.length) {
+      await tx.productImage.deleteMany({
+        where: { productId: { in: reusedIds }, imageUrl: { startsWith: '/images/category-' } },
+      })
+    }
+    if (newProducts.length) {
+      const created = await tx.product.createManyAndReturn({ data: newProducts, select: { id: true } })
+      protectedIds.push(...created.map(item => item.id))
     }
 
     const obsolete = { id: { notIn: protectedIds } }
@@ -104,7 +118,7 @@ export async function seedCatalog() {
       deleted += (await tx.product.deleteMany({ where: { id: { in: ids } } })).count
     }
     return { imported: protectedIds.length, deleted, archived: archived.count - deleted }
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 60_000 })
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 180_000 })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -112,7 +126,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const result = await seedCatalog()
     console.log(result)
   } catch (error) {
-    console.error('Nhập danh mục thất bại:', error.code || error.message)
+    console.error('Nhập danh mục thất bại:', error.code || error.name, error.meta?.error ?? error.message)
     process.exitCode = 1
   } finally {
     await prisma.$disconnect()
