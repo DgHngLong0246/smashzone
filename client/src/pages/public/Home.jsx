@@ -159,31 +159,7 @@ export default function Home() {
       {/* Hero */}
       <Hero banners={banners.data ?? []} />
 
-      {/* Danh mục sản phẩm */}
-      <section className="wrap store-section">
-        <div className="section-heading">
-          <h2>Danh mục sản phẩm</h2>
-          <Link to="/products/all">Xem danh mục</Link>
-        </div>
-        <Resource request={categories}>
-          {items => (
-            <ul className="home-category-grid">
-              {items.slice(0, 8).map(category => (
-                <li key={category.id}>
-                  <Link to={'/products/category/' + category.slug}>
-                    {category.imageUrl &&
-                      <img src={category.imageUrl} alt="" loading="lazy" decoding="async" />}
-                    <span>
-                      <strong>{category.name}</strong>
-                      <small>{category._count.products} sản phẩm</small>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Resource>
-      </section>
+      <NewProducts categories={categories.data ?? []} />
 
       {/* Bán chạy */}
       <Showcase title="Bán chạy" path="/shopping/best-sellers" params={{ period }} actions={
@@ -196,8 +172,6 @@ export default function Home() {
             <option value="all">Tất cả thời gian</option>
           </select>
         </label>} />
-
-      <NewProducts categories={categories.data ?? []} />
 
       {/* Banner chương trình */}
       {banners.data?.length > 1 &&
