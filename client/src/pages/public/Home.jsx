@@ -82,8 +82,75 @@ function Showcase({ title, params, path = '/products', actions }) {
   )
 }
 
+function NewProductCarousel({ items }) {
+  const track = useRef(null)
+  const [position, setPosition] = useState('none')
+
+  function updatePosition() {
+    const { scrollLeft, scrollWidth, clientWidth } = track.current
+    const end = scrollWidth - clientWidth
+    setPosition(end <= 1 ? 'none' : scrollLeft <= 1 ? 'start' : scrollLeft >= end - 1 ? 'end' : 'middle')
+  }
+
+  useEffect(() => {
+    const observer = new ResizeObserver(updatePosition)
+    observer.observe(track.current)
+    return () => observer.disconnect()
+  }, [])
+
+  function move(direction) {
+    const viewport = track.current
+    const gap = parseFloat(getComputedStyle(viewport.firstElementChild).columnGap)
+    viewport.scrollBy({ left: direction * (viewport.clientWidth + gap) })
+  }
+
+  return (
+    <div className="new-products-carousel" data-scrollable={position !== 'none'}>
+      <button type="button" className="new-products-prev" aria-label="Sản phẩm trước"
+        aria-controls="new-products-track" disabled={position === 'none' || position === 'start'} onClick={() => move(-1)}>
+        <ChevronLeft size={20} aria-hidden="true" />
+      </button>
+      <div id="new-products-track" className="new-products-track" role="region"
+        aria-label="Danh sách sản phẩm mới" tabIndex={position === 'none' ? undefined : 0} ref={track} onScroll={updatePosition}>
+        <ProductGrid items={items} />
+      </div>
+      <button type="button" className="new-products-next" aria-label="Sản phẩm tiếp theo"
+        aria-controls="new-products-track" disabled={position === 'none' || position === 'end'} onClick={() => move(1)}>
+        <ChevronRight size={20} aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+function NewProducts({ categories }) {
+  const [category, setCategory] = useState('')
+  const filters = { sort: 'newest', ...(category && { category }) }
+  const request = useResource('/products', { ...filters, limit: 15 })
+
+  return (
+    <section className="wrap store-section new-products" aria-labelledby="new-products-title">
+      <h2 id="new-products-title">Sản phẩm mới</h2>
+      <div className="new-products-panel">
+        <div className="new-products-filters" role="group" aria-label="Lọc sản phẩm mới theo danh mục">
+          <button type="button" aria-pressed={!category} onClick={() => setCategory('')}>Tất cả</button>
+          {categories.map(item => (
+            <button type="button" key={item.id} aria-pressed={category === item.slug}
+              onClick={() => setCategory(item.slug)}>{item.name}</button>
+          ))}
+        </div>
+        <Resource request={request}>
+          {items => items.length
+            ? <NewProductCarousel key={category} items={items} />
+            : <Empty title="Chưa có sản phẩm phù hợp" />}
+        </Resource>
+      </div>
+      <Link className="new-products-all" to={'/products?' + new URLSearchParams({ ...filters, limit: '12' })}>Xem tất cả</Link>
+    </section>
+  )
+}
+
 export default function Home() {
-  const categories = useResource('/categories', { limit: 8 })
+  const categories = useResource('/categories', { limit: 100 }, true)
   const banners = useResource('/shopping/banners')
   const [period, setPeriod] = useState('30')
 
@@ -101,7 +168,7 @@ export default function Home() {
         <Resource request={categories}>
           {items => (
             <ul className="home-category-grid">
-              {items.map(category => (
+              {items.slice(0, 8).map(category => (
                 <li key={category.id}>
                   <Link to={'/products/category/' + category.slug}>
                     {category.imageUrl &&
@@ -130,8 +197,7 @@ export default function Home() {
           </select>
         </label>} />
 
-      {/* Hàng mới về */}
-      <Showcase title="Hàng mới về" params={{ sort: 'newest', limit: 4 }} />
+      <NewProducts categories={categories.data ?? []} />
 
       {/* Banner chương trình */}
       {banners.data?.length > 1 &&
