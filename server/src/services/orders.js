@@ -38,9 +38,10 @@ function inventoryFor(items) {
   return [...inventory.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, item]) => item)
 }
 
-export function checkoutCart(userId, { idempotencyKey, itemIds, buyQuantity, couponCode, stringing, ...shipping }, ip) {
+export function checkoutCart(userId, { idempotencyKey, itemIds, buyQuantity, couponCode, stringing, expected, ...shipping }, ip) {
   const requestHash = createHash('sha256').update(JSON.stringify({
       ...shipping, note: shipping.note || null, itemIds: itemIds?.toSorted(), couponCode, buyQuantity,
+      ...(expected && { expected }),
       ...(stringing.length && { stringing: stringing.toSorted((left, right) => left.itemId.localeCompare(right.itemId)) }),
     })).digest('hex')
   return serializable(async tx => {
@@ -55,6 +56,13 @@ export function checkoutCart(userId, { idempotencyKey, itemIds, buyQuantity, cou
     const cart = await findCart(tx, userId)
     const selected = applyStringing(selectCheckoutItems(cart, itemIds, buyQuantity), stringing)
     const totals = await couponTotals(tx, amountFor(selected), couponCode, true)
+    if (expected) {
+      const reviewed = new Map(expected.items.map(item => [item.id, item]))
+      if (reviewed.size !== selected.length || !totals.totalAmount.eq(expected.total) || selected.some(item => {
+        const prior = reviewed.get(item.id)
+        return !prior || prior.quantity !== item.quantity || !unitPrice(item).eq(prior.unitPrice)
+      })) throw new HttpError(409, 'Giá, số lượng hoặc ưu đãi đã thay đổi. Vui lòng kiểm tra lại đơn hàng.')
+    }
     if (totals.totalAmount.gt('999999999999.99')) throw new HttpError(400, 'Tổng tiền vượt giới hạn cho một đơn hàng.')
     const online = shipping.paymentMethod === 'VNPAY'
     const transferQrUrl = shipping.paymentMethod === 'VIETQR' ? vietqrImage() : null

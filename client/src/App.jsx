@@ -6,6 +6,7 @@ import { Loading, NotFound } from './components/common/UI.jsx'
 import { StoreProvider } from './contexts/StoreContext.jsx'
 import { AuthProvider } from './contexts/AuthContext.jsx'
 import { CartProvider } from './contexts/CartContext.jsx'
+import { WishlistProvider } from './contexts/WishlistContext.jsx'
 import { AdminRoute, ProtectedRoute } from './routes/Access.jsx'
 import { About, Brands, Contact, Policy } from './pages/public/InfoPages.jsx'
 
@@ -46,7 +47,7 @@ const adminLinks = [
 
 export default function App() {
   return (
-    <StoreProvider><AuthProvider><CartProvider>
+    <StoreProvider><AuthProvider><CartProvider><WishlistProvider>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route element={<StoreLayout />}>
@@ -97,6 +98,6 @@ export default function App() {
           </Route>
         </Routes>
       </Suspense>
-    </CartProvider></AuthProvider></StoreProvider>
+    </WishlistProvider></CartProvider></AuthProvider></StoreProvider>
   )
 }

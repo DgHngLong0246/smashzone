@@ -145,8 +145,15 @@ test('authentication, catalog CRUD, cart isolation, concurrent checkout and inve
   assert.equal((await request('/products/' + variantProduct.slug)).data.stock, 2)
 
   const selection = expectStatus(await cart(winner, '/cart/items', 'POST', { productId: variantProduct.id, variantId, quantity: 1 }), 201)
-  const selected = { ...address, itemIds: [selection.items[0].id], idempotencyKey: randomUUID() }
+  const expected = { total: Number(selection.totalAmount), items: [{
+    id: selection.items[0].id, quantity: 1, unitPrice: Number(selection.items[0].variant.price ?? variantProduct.price),
+  }] }
+  const selected = { ...address, itemIds: [selection.items[0].id], idempotencyKey: randomUUID(), expected }
   assert.equal((await cart(winner, '/orders', 'POST', { ...selected, totalAmount: 1 })).status, 400)
+  assert.equal((await cart(winner, '/orders', 'POST', { ...selected, expected: { ...expected, total: expected.total + 1 } })).status, 409)
+  assert.equal((await cart(winner, '/orders', 'POST', { ...selected, expected: { ...expected,
+    items: [{ ...expected.items[0], unitPrice: expected.items[0].unitPrice + 1 }],
+  } })).status, 409)
   const replays = await Promise.all([1, 2].map(() => cart(winner, '/orders', 'POST', selected)))
   const selectedOrder = expectStatus(replays[0], 201)
   assert.equal(expectStatus(replays[1], 201).id, selectedOrder.id)

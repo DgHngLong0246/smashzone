@@ -27,6 +27,11 @@ export const checkout = z.strictObject({
   idempotencyKey: z.uuid(),
   itemIds: checkoutItemIds.optional(),
   buyQuantity: checkoutQuantity,
+  expected: z.strictObject({
+    total: z.number().nonnegative().max(999999999999.99),
+    items: z.array(z.strictObject({ id: identifier, quantity, unitPrice: z.number().nonnegative() }))
+      .min(1).max(50).refine(items => new Set(items.map(item => item.id)).size === items.length),
+  }).optional(),
 })
 export const orderStatus = z.enum(['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'CANCELLED'])
 export const paymentStatus = z.enum(['PENDING', 'PAID', 'FAILED', 'CANCELLED', 'EXPIRED', 'REFUNDED'])

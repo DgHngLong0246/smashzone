@@ -6,6 +6,7 @@ import { useResource, useTaxonomy } from '../../hooks/useResource.js'
 import Storefront from './Storefront.jsx'
 import { categoryFields, garmentTypes, priceRanges } from '../../../../shared/catalog-fields.mjs'
 import { money } from '../../utils/format.js'
+import { catalogSearchParams } from '../../utils/catalogSearch.js'
 
 const pageSize = 12
 function CheckboxGroup({ title, name, options, selected }) {
@@ -39,7 +40,7 @@ function ProductListing({ slug }) {
   const category = taxonomy.categories.find(item => item.slug === slug)
   const selectedCategory = category ?? taxonomy.categories.find(item => [item.slug, item.id].includes(filters.category))
   const facets = useResource(selectedCategory ? '/categories/' + encodeURIComponent(selectedCategory.slug) + '/facets' : null)
-  const request = useResource('/products', { ...filters, ...(slug && { category: slug }), limit: pageSize })
+  const request = useResource('/products', catalogSearchParams({ ...filters, ...(slug && { category: slug }), limit: pageSize }))
   const brands = filters.brands?.split(',') ?? (filters.brand ? [filters.brand] : [])
   const prices = filters.prices?.split(',') ?? []
   const activeGroups = [
@@ -147,7 +148,13 @@ function ProductListing({ slug }) {
           const checked = compared.some(product => item.id === product.id)
           return <label className="compare-choice"><input type="checkbox" checked={checked} disabled={!checked && compared.length >= 3}
             onChange={event => setCompared(current => event.target.checked ? [...current, item] : current.filter(product => product.id !== item.id))} /> So sánh <span className="sr-only">{item.name}</span></label>
-        } : undefined} /> : <Empty title="Không tìm thấy sản phẩm" />}
+        } : undefined} /> : <Empty title="Không tìm thấy sản phẩm">
+          <p>Thử đổi từ khóa, mở rộng mức giá hoặc bớt bộ lọc.</p>
+          <div className="button-row">
+            <Link className="outline" to={reset}>Xóa bộ lọc</Link>
+            <Link className="solid" to={reset + '?stock=available'}>Xem sản phẩm còn hàng</Link>
+          </div>
+        </Empty>}
         <Pagination meta={meta} onPage={goToPage} />
       </>}</Resource></div>
     </div>

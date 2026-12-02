@@ -6,8 +6,10 @@ import { useCart } from '../../contexts/CartContext.jsx'
 import { useStore } from '../../contexts/StoreContext.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { selectedStock } from '../../services/guestCart.js'
+import { saveCheckoutReview } from '../../services/cartSelection.js'
 import { cartLineKey, variantLabel } from '../../utils/format.js'
-import ProductReviews, { SaveProduct } from './ProductReviews.jsx'
+import ProductReviews from './ProductReviews.jsx'
+import FavoriteButton from '../../components/products/FavoriteButton.jsx'
 
 function Related({ product }) {
   const request = useResource('/products', { category: product.categoryId, limit: 5 })
@@ -22,11 +24,16 @@ function Detail({ product }) {
   const [image, setImage] = useState(0)
   const [variant, setVariant] = useState(product.variants.find(item => item.stock > 0)?.id ?? product.variants[0]?.id ?? '')
   const [quantity, setQuantity] = useState('1')
+  const selectedVariant = product.variants.find(item => item.id === variant)
+  const stock = selectedStock(product, variant || null)
+  const shoe = category?.slug === 'giay-cau-long'
+  const sizeGuide = product.specifications?.['Bảng size']
+  const specs = Object.entries(product.specifications ?? {}).filter(([label]) => !shoe || label !== 'Bảng size')
   const { add, lines, pending, loading } = useCart()
   const { notify } = useStore()
   const navigate = useNavigate()
   const inCart = lines.find(line => line.productId === product.id && line.variantId === (variant || null))?.quantity ?? 0
-  const remaining = Math.max(0, Math.min(99, selectedStock(product, variant || null)) - inCart)
+  const remaining = Math.max(0, Math.min(99, stock) - inCart)
   const disabled = !remaining || pending || loading
 
   async function purchase(event) {
@@ -35,7 +42,12 @@ function Detail({ product }) {
     try {
       await add(product, variant || null, Number(quantity))
       setQuantity('1')
-      if (buyNow) navigate('/checkout?' + new URLSearchParams({ item: cartLineKey({ productId: product.id, variantId: variant }), quantity }))
+      if (buyNow) {
+        const line = { product, productId: product.id, variantId: variant, variant: selectedVariant, quantity: Number(quantity), available: true }
+        const selection = new URLSearchParams({ item: cartLineKey(line), quantity }).toString()
+        saveCheckoutReview(selection, [line])
+        navigate('/checkout?' + selection)
+      }
     } catch (error) { notify(error.message) }
   }
 
@@ -49,22 +61,30 @@ function Detail({ product }) {
       </div>
       <div className="detail-copy">
         <p className="product-brand">{brand?.name}</p><h1>{product.name}</h1>
-        <Price product={{ ...product, price: product.variants.find(item => item.id === variant)?.price ?? product.price }} />
-        <p>{product.description}</p><p className={product.stock ? 'stock' : 'out-of-stock'}>{product.stock ? `Còn ${product.stock} sản phẩm` : 'Hết hàng'}</p>
+        <Price product={{ ...product, price: selectedVariant?.price ?? product.price }} />
+        <p>{product.description}</p>
         {product.components?.length > 0 && <div className="specs"><h2>Thành phần combo</h2><ul>
           {product.components.map(part => <li key={part.productId + ':' + part.variantId}>{part.quantity} × {part.label}</li>)}
         </ul></div>}
         <form className="form-stack" onSubmit={purchase}>
-          {product.variants.length > 0 && <label className="field">Biến thể<select value={variant} onChange={event => setVariant(event.target.value)}>
+          {product.variants.length > 0 && <label className="field">{shoe ? 'Size và phiên bản' : 'Biến thể'}<select value={variant} onChange={event => { setVariant(event.target.value); setQuantity('1') }}>
             {product.variants.map(option => <option key={option.id} value={option.id}>{variantLabel(option)}{option.stock ? '' : ' (hết hàng)'}</option>)}
           </select></label>}
+          <p aria-live="polite"><span className={stock ? 'stock' : 'out-of-stock'}>
+            {stock ? `Còn ${stock} sản phẩm` : 'Hết hàng'}
+          </span>{stock > 0 && (remaining > 0 ? ` · Có thể thêm tối đa ${remaining}` : ' · Giỏ đã đạt số lượng tối đa')}</p>
           <label className="field">Số lượng<input type="number" min="1" max={remaining || 1} required value={quantity} disabled={!remaining} onChange={event => setQuantity(event.target.value)} /></label>
           <div className="button-row"><button className="solid" disabled={disabled}>Thêm vào giỏ</button><button className="outline" value="buy" disabled={disabled}>Mua ngay</button></div>
-          {product.stock > 0 && !remaining && <p>Biến thể này hết hàng hoặc giỏ đã đạt số lượng tối đa.</p>}
         </form>
-        <SaveProduct product={product} />
-        {Object.keys(product.specifications ?? {}).length > 0 && <div className="specs"><h2>Thông số kỹ thuật</h2><dl>
-          {Object.entries(product.specifications).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+        <FavoriteButton product={product} />
+        {shoe && <details className="specs">
+          <summary>Hướng dẫn đo chân và bảng size</summary>
+          <p>Đứng trên giấy với gót sát tường, đánh dấu đầu ngón dài nhất rồi đo khoảng cách từ tường đến dấu. Đo cả hai bàn chân và dùng số đo lớn hơn để đối chiếu.</p>
+          <p className="whitespace-pre-line">{sizeGuide || 'Cửa hàng chưa công bố bảng size cho mẫu này.'}</p>
+          <Link to="/policies/returns">Xem chính sách đổi size</Link>
+        </details>}
+        {specs.length > 0 && <div className="specs"><h2>Thông số kỹ thuật</h2><dl>
+          {specs.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl></div>}
       </div>
     </div>

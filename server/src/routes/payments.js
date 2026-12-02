@@ -8,7 +8,7 @@ import { vietqrImage } from '../services/vietqr.js'
 
 const router = Router()
 router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
-router.get('/methods', (_req, res) => ok(res, { vnpay: Boolean(vnpayConfig()), vietqr: Boolean(vietqrImage()) }))
+router.get('/methods', (_req, res) => ok(res, { vnpay: Boolean(vnpayConfig()), vietqr: Boolean(vietqrImage()), checkoutReview: true }))
 router.get('/vnpay/ipn', async (req, res) => {
   const config = vnpayConfig()
   if (!config) return res.json({ RspCode: '99', Message: 'Service unavailable' })

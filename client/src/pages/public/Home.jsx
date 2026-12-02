@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { ProductGrid, ProductImage } from '../../components/products/ProductCard.jsx'
 import { Empty, Resource } from '../../components/common/UI.jsx'
 import { useResource } from '../../hooks/useResource.js'
+import { policies } from '../../services/storeInfo.js'
+import { freeShippingMinimum, money } from '../../utils/format.js'
 
 function Hero({ banners }) {
   const [index, setIndex] = useState(0)
@@ -67,7 +69,7 @@ function Hero({ banners }) {
   )
 }
 
-function Showcase({ title, params, path = '/products', actions }) {
+function Showcase({ title, params, path = '/products', actions, empty }) {
   const request = useResource(path, params)
   return (
     <section className="wrap store-section">
@@ -76,7 +78,7 @@ function Showcase({ title, params, path = '/products', actions }) {
         {actions ?? <Link to={'/products?' + new URLSearchParams({ ...params, limit: '12' })}>Xem tất cả</Link>}
       </div>
       <Resource request={request}>
-        {items => items.length ? <ProductGrid items={items} /> : <Empty title="Chưa có sản phẩm phù hợp" />}
+        {items => items.length ? <ProductGrid items={items} /> : empty ?? <Empty title="Chưa có sản phẩm phù hợp" />}
       </Resource>
     </section>
   )
@@ -162,7 +164,10 @@ export default function Home() {
       <NewProducts categories={categories.data ?? []} />
 
       {/* Bán chạy */}
-      <Showcase title="Bán chạy" path="/shopping/best-sellers" params={{ period }} actions={
+      <Showcase title="Bán chạy" path="/shopping/best-sellers" params={{ period }}
+        empty={<Empty title="Chưa có dữ liệu bán chạy trong kỳ này">
+          <Link className="outline" to="/products/all?stock=available&sort=newest">Xem sản phẩm còn hàng</Link>
+        </Empty>} actions={
         <label className="field">
           <span className="sr-only">Thời gian bán chạy</span>
           <select value={period} onChange={event => setPeriod(event.target.value)}>
@@ -199,21 +204,21 @@ export default function Home() {
             <span className="service-icon"><Truck size={22} aria-hidden="true" /></span>
             <span className="service-text">
               <span>Vận chuyển</span>
-              <span className="service-desc">Giao hàng toàn quốc, nhanh chóng</span>
+              <span className="service-desc">Miễn phí từ {money(freeShippingMinimum)} tiền hàng</span>
             </span>
           </Link>
           <Link to="/policies/warranty">
             <span className="service-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
             <span className="service-text">
               <span>Bảo hành</span>
-              <span className="service-desc">Chính sách bảo hành chính hãng</span>
+              <span className="service-desc">{policies.warranty.body?.trim() ? 'Xem điều kiện và cách yêu cầu' : 'Xem thông tin bảo hành'}</span>
             </span>
           </Link>
           <Link to="/policies/returns">
             <span className="service-icon"><Package size={22} aria-hidden="true" /></span>
             <span className="service-text">
               <span>Đổi trả</span>
-              <span className="service-desc">Đổi trả miễn phí trong 30 ngày</span>
+              <span className="service-desc">Xem thông tin đổi trả và đổi size</span>
             </span>
           </Link>
         </div>

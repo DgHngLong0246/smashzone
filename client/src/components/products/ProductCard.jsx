@@ -1,9 +1,10 @@
-import { Heart, ImageOff, ShoppingBag } from 'lucide-react'
+import { ImageOff, ShoppingBag } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCart } from '../../contexts/CartContext.jsx'
 import { useStore } from '../../contexts/StoreContext.jsx'
 import { money } from '../../utils/format.js'
+import FavoriteButton from './FavoriteButton.jsx'
 
 /* ─── ProductImage ─────────────────────────────────────────────────────────── */
 export function ProductImage({ product, index = 0, ...props }) {
@@ -13,7 +14,8 @@ export function ProductImage({ product, index = 0, ...props }) {
   if (!source || failed === source)
     return (
       <span className="image-placeholder" role="img" aria-label={'Chưa có ảnh cho ' + product.name}>
-        <ImageOff size={28} />
+        <ImageOff size={24} aria-hidden="true" />
+        <span aria-hidden="true">Chưa có ảnh</span>
       </span>
     )
   const cloud =
@@ -49,7 +51,6 @@ export function Price({ product }) {
 export default function ProductCard({ product, extra }) {
   const { notify } = useStore()
   const { add, loading, pending } = useCart()
-  const [wishlisted, setWishlisted] = useState(false)
   const brand = product.brand
   const discount =
     Number(product.originalPrice) > Number(product.price)
@@ -58,8 +59,7 @@ export default function ProductCard({ product, extra }) {
   const detail = '/products/' + product.slug
   const outOfStock = !product.stock
 
-  async function addProduct(e) {
-    e.preventDefault()
+  async function addProduct() {
     try { await add(product) } catch (error) { notify(error.message) }
   }
 
@@ -73,25 +73,22 @@ export default function ProductCard({ product, extra }) {
         {/* Badges */}
         {discount > 0 && <span className="pc-badge pc-badge--discount">−{discount}%</span>}
         {outOfStock   && <span className="pc-badge pc-badge--sold-out">Hết hàng</span>}
+      </Link>
 
-        {/* Wishlist (top-right) */}
-        <button
-          type="button"
-          className={'pc-wishlist' + (wishlisted ? ' pc-wishlist--active' : '')}
-          aria-label={wishlisted ? 'Bỏ yêu thích' : 'Thêm vào yêu thích'}
-          onClick={e => { e.preventDefault(); setWishlisted(v => !v) }}>
-          <Heart size={15} />
-        </button>
+      <FavoriteButton product={product} compact />
 
-        {/* Add-to-cart overlay — slides up on hover */}
-        <div className="pc-overlay">
+      <div className="product-body">
+        {brand?.name && <p className="product-brand">{brand.name}</p>}
+        <h3 className="pc-name"><Link to={detail}>{product.name}</Link></h3>
+        <Price product={product} />
+        <div className="pc-buy">
           {product.hasVariants && product.stock > 0
-            ? <Link className="pc-overlay__btn" to={detail}
+            ? <Link className="solid" to={detail}
                 aria-label={'Chọn biến thể cho ' + product.name}>
                 <ShoppingBag size={15} /> Chọn biến thể
               </Link>
             : <button
-                className="pc-overlay__btn"
+                className="solid"
                 disabled={outOfStock || loading || pending}
                 onClick={addProduct}
                 aria-label={'Thêm ' + product.name + ' vào giỏ'}>
@@ -99,25 +96,6 @@ export default function ProductCard({ product, extra }) {
                 {outOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}
               </button>}
         </div>
-      </Link>
-
-      {/* ── Info area (≈ 40 % of card height) ── */}
-      <div className="product-body">
-        {brand?.name && <p className="product-brand">{brand.name}</p>}
-
-        <h3 className="pc-name">
-          <Link to={detail}>{product.name}</Link>
-        </h3>
-
-        <Price product={product} />
-
-        <div className="pc-footer">
-          <span className={outOfStock ? 'out-of-stock' : 'stock'}>
-            {outOfStock ? 'Hết hàng' : 'Còn hàng'}
-          </span>
-          <Link className="pc-detail-link" to={detail}>Xem chi tiết →</Link>
-        </div>
-
         {extra}
       </div>
     </article>

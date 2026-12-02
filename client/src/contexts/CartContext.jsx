@@ -3,6 +3,8 @@ import { useStore } from './StoreContext.jsx'
 import { useAuth } from './AuthContext.jsx'
 import { api } from '../services/api.js'
 import { changeGuest, guestCart, guestLines, readGuest, saveGuest } from '../services/guestCart.js'
+import { readCartExclusions, saveCartExclusions } from '../services/cartSelection.js'
+import { cartLineKey } from '../utils/format.js'
 
 const CartContext = createContext(null)
 const shape = ({ items, ...cart }) => ({ ...cart, lines: items })
@@ -19,6 +21,19 @@ export function CartProvider({ children }) {
   const synchronization = useRef(null)
   const owner = user?.id
   const key = owner ? owner + ':' + revision : null
+  const [selection, setSelection] = useState(null)
+  const excluded = selection && selection.owner === owner ? selection.keys : readCartExclusions(owner)
+
+  function updateExclusions(keys) {
+    saveCartExclusions(owner, keys)
+    setSelection({ owner, keys })
+  }
+
+  function setIncluded(line, included) {
+    const lineKey = cartLineKey(line)
+    const keys = excluded.filter(key => key !== lineKey)
+    updateExclusions(included ? keys : [...keys, lineKey])
+  }
 
   useEffect(() => {
     if (!owner) {
@@ -32,7 +47,15 @@ export function CartProvider({ children }) {
       const promise = items.length
         ? api.post('/cart/merge', { items, mergeId: draft.mergeId }).then(({ data }) => {
           if (data.changes.some(item => item.appliedQuantity < item.quantity)) notify('Một số mặt hàng trong giỏ khách đã được điều chỉnh theo tồn kho.')
-          if (readGuest().mergeId === draft.mergeId) saveGuest([])
+          if (readGuest().mergeId === draft.mergeId) {
+            const mergedKeys = new Set(draft.lines.map(cartLineKey))
+            const guestExclusions = readCartExclusions()
+            const accountExclusions = readCartExclusions(owner).filter(key => !mergedKeys.has(key))
+            const keys = [...accountExclusions, ...guestExclusions.filter(key => mergedKeys.has(key))]
+            updateExclusions(keys)
+            saveCartExclusions(undefined, [])
+            saveGuest([])
+          }
           setGuest(guestLines())
           return data.cart
         })
@@ -88,10 +111,13 @@ export function CartProvider({ children }) {
 
   async function change(line, quantity) {
     return mutate(async () => {
-      if (!owner) return commitGuest(changeGuest(guestLines(), line.product, line.variantId, quantity))
-      const path = '/cart/items/' + line.id
-      const { data } = quantity ? await api.patch(path, { quantity }) : await api.delete(path)
-      setRemote({ key, cart: shape(data) })
+      if (!owner) commitGuest(changeGuest(guestLines(), line.product, line.variantId, quantity))
+      else {
+        const path = '/cart/items/' + line.id
+        const { data } = quantity ? await api.patch(path, { quantity }) : await api.delete(path)
+        setRemote({ key, cart: shape(data) })
+      }
+      if (!quantity) setIncluded(line, true)
     })
   }
 
@@ -103,7 +129,7 @@ export function CartProvider({ children }) {
     })
   }
 
-  return <CartContext.Provider value={{ ...cart, add, change, checkout, loading, pending, error, refresh }}>{children}</CartContext.Provider>
+  return <CartContext.Provider value={{ ...cart, excluded, setIncluded, add, change, checkout, loading, pending, error, refresh }}>{children}</CartContext.Provider>
 }
 
 export const useCart = () => useContext(CartContext)

@@ -4,24 +4,24 @@ import { ConfirmButton, Empty, Page, Pagination, Resource } from '../../componen
 import { ProductGrid } from '../../components/products/ProductCard.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { useStore } from '../../contexts/StoreContext.jsx'
+import { useWishlist } from '../../contexts/WishlistContext.jsx'
 import { api } from '../../services/api.js'
 
 export function Wishlist() {
-  const { notify } = useStore()
+  const { request } = useWishlist()
   const [page, setPage] = useState(1)
-  const request = useResource('/shopping/wishlist', { page })
-  async function remove(productId) {
-    try {
-      await api.delete('/shopping/wishlist/' + productId)
-      if (page > 1 && request.data.length === 1) setPage(page - 1)
-      else request.reload()
-    } catch (error) { notify(error.message) }
-  }
-  return <Page title="Sản phẩm yêu thích"><Resource request={request}>{(items, meta) => <>
-    {items.length ? <ProductGrid items={items} renderExtra={product => <button type="button" className="outline" onClick={() => remove(product.id)}>Bỏ yêu thích</button>} />
-      : <Empty title="Danh sách yêu thích đang trống"><Link className="outline" to="/products">Khám phá sản phẩm</Link></Empty>}
-    <Pagination meta={meta} onPage={setPage} />
-  </>}</Resource></Page>
+  return <Page title="Sản phẩm yêu thích"><Resource request={request}>{items => {
+    if (!items.length) return <Empty title="Danh sách yêu thích đang trống">
+      <Link className="outline" to="/products">Khám phá sản phẩm</Link>
+    </Empty>
+    const pageSize = 20
+    const pages = Math.ceil(items.length / pageSize)
+    const current = Math.min(page, pages)
+    return <>
+      <ProductGrid items={items.slice((current - 1) * pageSize, current * pageSize)} />
+      <Pagination meta={{ page: current, pages }} onPage={setPage} />
+    </>
+  }}</Resource></Page>
 }
 
 export function Addresses() {

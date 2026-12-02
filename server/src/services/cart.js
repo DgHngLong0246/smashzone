@@ -3,6 +3,7 @@ import { prisma } from '../config/prisma.js'
 import { HttpError } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
 import { bundleParts, bundleStock, componentSnapshot, simpleStock } from './inventory.js'
+import { freeShippingMinimum, standardShippingFee } from '../../../shared/shipping.mjs'
 
 const cartProduct = { category: { select: { isActive: true } }, _count: { select: { variants: true } }, bundleParts }
 
@@ -37,7 +38,7 @@ export function applyStringing(items, selections) {
 
 export function amountFor(items) {
   const subtotal = items.reduce((sum, item) => sum.plus(unitPrice(item).mul(item.quantity)), new Prisma.Decimal(0))
-  const shippingFee = new Prisma.Decimal(subtotal.gt(0) && subtotal.lt(1_000_000) ? 30_000 : 0)
+  const shippingFee = new Prisma.Decimal(subtotal.gt(0) && subtotal.lt(freeShippingMinimum) ? standardShippingFee : 0)
   return { subtotal, shippingFee, totalAmount: subtotal.plus(shippingFee) }
 }
 

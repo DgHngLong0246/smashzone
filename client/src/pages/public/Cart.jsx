@@ -1,5 +1,4 @@
 import { Trash2 } from 'lucide-react'
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import CartSummary from '../../components/cart/CartSummary.jsx'
 import { ConfirmButton, Empty, Loading, Page, RequestError } from '../../components/common/UI.jsx'
@@ -7,13 +6,13 @@ import { ProductImage } from '../../components/products/ProductCard.jsx'
 import { useCart } from '../../contexts/CartContext.jsx'
 import { useStore } from '../../contexts/StoreContext.jsx'
 import { cartLineKey, checkoutTotals, money, unitPrice, variantLabel } from '../../utils/format.js'
+import { saveCheckoutReview } from '../../services/cartSelection.js'
 
 export default function Cart() {
   const cart = useCart()
   const { notify } = useStore()
-  const [excluded, setExcluded] = useState([])
-  const selected = cart.lines.filter(line => !excluded.includes(cartLineKey(line)))
-  const checkoutPath = '/checkout?' + new URLSearchParams(selected.map(line => ['item', cartLineKey(line)]))
+  const selected = cart.lines.filter(line => !cart.excluded.includes(cartLineKey(line)))
+  const selection = new URLSearchParams(selected.map(line => ['item', cartLineKey(line)])).toString()
 
   async function change(line, quantity) {
     try { await cart.change(line, quantity) } catch (error) { notify(error.message) }
@@ -30,9 +29,8 @@ export default function Cart() {
           return <article className="cart-line" key={line.id}>
             <Link to={'/products/' + product.slug}><ProductImage product={product} /></Link>
             <div><h2><Link to={'/products/' + product.slug}>{product.name}</Link></h2>
-              <label><input type="checkbox" checked={!excluded.includes(cartLineKey(line))}
-                onChange={event => setExcluded(keys => event.target.checked
-                  ? keys.filter(key => key !== cartLineKey(line)) : [...keys, cartLineKey(line)])} /> Thanh toán sản phẩm này</label>
+              <label><input type="checkbox" checked={!cart.excluded.includes(cartLineKey(line))}
+                onChange={event => cart.setIncluded(line, event.target.checked)} /> Thanh toán sản phẩm này</label>
               <p>{line.variant && variantLabel(line.variant) + ' · '}{money(unitPrice(line))}</p>
               {!line.available && <p className="form-error">Sản phẩm không khả dụng với số lượng này.</p>}
               <div className="quantity-control">
@@ -46,8 +44,10 @@ export default function Cart() {
             </div>
           </article>
         })}
-      </div><CartSummary {...checkoutTotals(selected)}>{selected.length
-        ? <Link className="solid" to={checkoutPath}>Tiến hành đặt hàng</Link>
-        : <p>Chọn sản phẩm cần thanh toán.</p>}</CartSummary></div>}
+      </div><CartSummary {...checkoutTotals(selected)}>{!selected.length
+        ? <p>Chọn sản phẩm cần thanh toán.</p>
+        : selected.some(line => !line.available) ? <p>Điều chỉnh hoặc bỏ chọn sản phẩm không khả dụng để tiếp tục.</p>
+          : <Link className="solid" to={'/checkout?' + selection}
+              onClick={() => saveCheckoutReview(selection, selected)}>Tiến hành đặt hàng</Link>}</CartSummary></div>}
   </Page>
 }

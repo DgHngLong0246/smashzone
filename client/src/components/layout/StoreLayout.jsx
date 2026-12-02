@@ -4,7 +4,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useCart } from '../../contexts/CartContext.jsx'
 import { useResource } from '../../hooks/useResource.js'
-import { policies } from '../../services/storeInfo.js'
+import { contact, policies } from '../../services/storeInfo.js'
+import { catalogSearchParams } from '../../utils/catalogSearch.js'
 
 const links = [
   ['/brands', 'Thương hiệu'], ['/about', 'Giới thiệu'], ['/contact', 'Liên hệ'],
@@ -14,31 +15,54 @@ function SearchForm() {
   const navigate = useNavigate()
   const [input, setInput] = useState('')
   const [query, setQuery] = useState('')
+  const [active, setActive] = useState(-1)
+  const [open, setOpen] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setQuery(input.trim()), 350)
     return () => clearTimeout(timer)
   }, [input])
-  const suggestions = useResource(query.length >= 2 ? '/products' : null, { q: query, limit: 4 })
+  const suggestions = useResource(query.length >= 2 ? '/products' : null, catalogSearchParams({ q: query, limit: 4 }))
+  const options = query === input.trim() ? suggestions.data ?? [] : []
+  const expanded = open && options.length > 0
+  const selected = expanded ? options[active] : undefined
+  function clear() { setInput(''); setQuery(''); setOpen(false); setActive(-1) }
   function search(event) {
     event.preventDefault()
-    const q = new FormData(event.currentTarget).get('q').trim()
-    setInput(''); setQuery('')
-    navigate(q ? `/products?${new URLSearchParams({ q })}` : '/products')
+    const q = input.trim()
+    clear()
+    navigate(selected ? '/products/' + selected.slug : q ? `/products?${new URLSearchParams({ q })}` : '/products/all')
+  }
+
+  function searchKeys(event) {
+    if (event.key === 'Escape' && open) {
+      event.preventDefault()
+      setOpen(false)
+      setActive(-1)
+    }
+    if (!options.length || !['ArrowDown', 'ArrowUp'].includes(event.key)) return
+    event.preventDefault()
+    setOpen(true)
+    setActive(index => index < 0 ? (event.key === 'ArrowDown' ? 0 : options.length - 1)
+      : (index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length)
   }
 
   return (
-    <form role="search" onSubmit={search} className="search">
-      <input name="q" type="search" value={input} maxLength={150}
-        onChange={event => setInput(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Escape') { setInput(''); setQuery('') } }}
+    <form role="search" onSubmit={search} className="search"
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { setOpen(false); setActive(-1) } }}>
+      <input name="q" type="search" value={input} maxLength={150} role="combobox" autoComplete="off"
+        aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded ? 'header-search-options' : undefined}
+        aria-activedescendant={selected ? 'header-search-' + selected.id : undefined}
+        onFocus={() => setOpen(true)}
+        onChange={event => { setInput(event.target.value); setActive(-1); setOpen(true) }}
+        onKeyDown={searchKeys}
         placeholder="Tìm vợt, giày, phụ kiện…" aria-label="Tìm sản phẩm" />
       <button aria-label="Tìm kiếm"><Search size={16} aria-hidden="true" /></button>
-      {query === input.trim() && suggestions.data?.length > 0 &&
-        <ul className="search-suggestions" aria-label="Sản phẩm gợi ý">
-          {suggestions.data.map(product =>
-            <li key={product.id}>
-              <Link to={'/products/' + product.slug}
-                onClick={() => { setInput(''); setQuery('') }}>{product.name}</Link>
+      {expanded &&
+        <ul id="header-search-options" role="listbox" className="search-suggestions" aria-label="Sản phẩm gợi ý">
+          {options.map((product, index) =>
+            <li key={product.id} id={'header-search-' + product.id} role="option" aria-selected={active === index}>
+              <Link to={'/products/' + product.slug} tabIndex={-1}
+                onMouseDown={event => event.preventDefault()} onClick={clear}>{product.name}</Link>
             </li>)}
         </ul>}
     </form>
@@ -50,6 +74,7 @@ export default function StoreLayout() {
   const { count } = useCart()
   const { pathname, search } = useLocation()
   const categories = useResource('/categories', { limit: 100 }, true)
+  const payments = useResource('/payments/methods')
   const menu = useRef(null)
   useEffect(() => { window.scrollTo(0, 0) }, [pathname])
 
@@ -104,9 +129,14 @@ export default function StoreLayout() {
                 <span className="brand-icon"><Zap size={14} aria-hidden="true" /></span>
                 Smash<span>Zone</span>
               </Link>
-              <button type="button" className="mobile-menu-close" onClick={() => menu.current.close()}>✕</button>
+              <button type="button" className="mobile-menu-close" aria-label="Đóng menu" onClick={() => menu.current.close()}>✕</button>
             </div>
             {navigation}
+            <nav aria-label="Tài khoản">
+              {user?.role === 'ADMIN' && <Link to="/admin" onClick={() => menu.current.close()}>Quản trị</Link>}
+              {user ? <Link to="/account/wishlist" onClick={() => menu.current.close()}>Sản phẩm yêu thích</Link>
+                : <Link to="/register" onClick={() => menu.current.close()}>Đăng ký</Link>}
+            </nav>
           </dialog>
 
           {/* Search */}
@@ -119,7 +149,9 @@ export default function StoreLayout() {
               <Link to="/account" aria-label="Tài khoản"><UserRound size={20} aria-hidden="true" /></Link>
               <Link to="/account/wishlist" aria-label="Yêu thích"><Heart size={19} aria-hidden="true" /></Link>
             </> : <>
-              <Link to="/login" className="btn-login">Đăng nhập</Link>
+              <Link to="/login" className="btn-login" aria-label="Đăng nhập">
+                <UserRound className="mobile-login-icon" size={20} aria-hidden="true" /><span>Đăng nhập</span>
+              </Link>
               <Link to="/register" className="btn-register">Đăng ký</Link>
             </>}
             <Link to="/cart" className="cart-icon" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
@@ -142,17 +174,13 @@ export default function StoreLayout() {
                 Smash<span>Zone</span>
               </Link>
               <p>Cửa hàng dụng cụ cầu lông uy tín — vợt, giày và phụ kiện cho mọi lối chơi.</p>
-              <div className="footer-social">
-                <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook">fb</a>
-                <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram">ig</a>
-              </div>
             </div>
 
             {/* Quick links */}
             <div className="footer-col">
               <h4>Cửa hàng</h4>
               <nav>
-                <Link to="/products">Tất cả sản phẩm</Link>
+                <Link to="/products/all">Tất cả sản phẩm</Link>
                 <Link to="/products?promo=true">Khuyến mãi</Link>
                 <Link to="/brands">Thương hiệu</Link>
                 {links.map(([path, label]) => <Link key={path} to={path}>{label}</Link>)}
@@ -173,15 +201,15 @@ export default function StoreLayout() {
               <h4>Liên hệ</h4>
               <nav>
                 <Link to="/contact">Liên hệ chúng tôi</Link>
-                <a href="mailto:support@smashzone.vn">support@smashzone.vn</a>
-                <a href="tel:1900xxxx">1900 xxxx</a>
+                {contact.email && <a href={'mailto:' + contact.email}>{contact.email}</a>}
+                {contact.phone && <a href={'tel:' + contact.phone}>{contact.phone}</a>}
               </nav>
             </div>
           </div>
 
           <div className="footer-bottom">
             <span>© {new Date().getFullYear()} SmashZone. Bảo lưu mọi quyền.</span>
-            <span>Thanh toán an toàn · VNPAY</span>
+            <span>{['COD', payments.data?.vnpay && 'VNPAY', payments.data?.vietqr && 'VietQR'].filter(Boolean).join(' · ')}</span>
           </div>
         </div>
       </footer>

@@ -1,3 +1,7 @@
+import { freeShippingMinimum, standardShippingFee } from '../../../shared/shipping.mjs'
+
+export { freeShippingMinimum, standardShippingFee }
+
 const currency = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 2 })
 const date = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })
@@ -16,6 +20,6 @@ export const paymentLabels = { PENDING: 'Chờ thanh toán', PAID: 'Đã thanh t
 export function checkoutTotals(lines) {
   const cents = lines.reduce((total, line) => total + Math.round(Number(unitPrice(line)) * 100) * line.quantity, 0)
   const subtotal = cents / 100
-  const shippingFee = subtotal > 0 && subtotal < 1_000_000 ? 30_000 : 0
+  const shippingFee = subtotal > 0 && subtotal < freeShippingMinimum ? standardShippingFee : 0
   return { subtotal, shippingFee, totalAmount: subtotal + shippingFee }
 }

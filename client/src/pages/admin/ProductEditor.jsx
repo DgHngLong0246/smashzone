@@ -257,6 +257,7 @@ function Editor({ product, taxonomy }) {
       <Field label={uploading ? 'Đang tải ảnh…' : 'Tải ảnh JPEG, PNG hoặc WebP'}><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={disabled} onChange={upload} /></Field>
       <div className="form-grid">{attributeInputs('specifications', categoryAttributes.filter(([, scope]) => scope !== 'variant' || !variantInventory))}</div>
       <Field label="Thông số, mỗi dòng theo dạng Tên = Giá trị" error={errors.specifications}><textarea rows="5" {...register('specifications')} /></Field>
+      {category?.slug === 'giay-cau-long' && <p>Nhập một dòng có tên <strong>Bảng size</strong> với thông số đã xác nhận cho mẫu giày này.</p>}
       {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
       <button className="solid" disabled={disabled}>{isSubmitting ? 'Đang lưu…' : 'Lưu sản phẩm'}</button>
     </form>

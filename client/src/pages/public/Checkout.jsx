@@ -12,6 +12,7 @@ import { useStore } from '../../contexts/StoreContext.jsx'
 import { api, applyFormError } from '../../services/api.js'
 import { useResource } from '../../hooks/useResource.js'
 import { cartLineKey, checkoutTotals, money, unitPrice, variantLabel } from '../../utils/format.js'
+import { readCheckoutReview, reviewLines, saveCheckoutReview } from '../../services/cartSelection.js'
 
 const schema = z.object({
   recipientName: z.string().trim().min(2, 'Nhập họ tên người nhận.').max(100),
@@ -35,6 +36,7 @@ export default function Checkout() {
   const [checkingCoupon, setCheckingCoupon] = useState(false)
   const [services, setServices] = useState({})
   const [recovering, setRecovering] = useState(false)
+  const [reviewRequired, setReviewRequired] = useState(false)
   const storageKey = 'smashzone.checkout.' + user.id
   const [recent, setRecent] = useState(() => {
     try { return sessionStorage.getItem(storageKey) } catch { return null }
@@ -44,13 +46,17 @@ export default function Checkout() {
   const amountRequested = Number(params.get('quantity'))
   const buyQuantity = requested.length === 1 && Number.isInteger(amountRequested) && amountRequested >= 1 && amountRequested <= 99
     ? amountRequested : undefined
-  const selected = requested.length ? cart.lines.filter(line => requested.includes(cartLineKey(line))) : cart.lines
+  const selection = params.toString()
+  const selected = cart.lines.filter(line => requested.length
+    ? requested.includes(cartLineKey(line)) : !cart.excluded.includes(cartLineKey(line)))
   const snapshot = attempt.current?.selection === params.toString() ? attempt.current.lines : null
-  const lines = (snapshot ?? selected).map(line => {
+  const baseLines = (snapshot ?? selected).map(line => buyQuantity ? {
+    ...line, quantity: buyQuantity, available: buyQuantity <= Math.min(line.quantity, line.product.stock),
+  } : line)
+  const lines = baseLines.map(line => {
     const rule = line.product.stringing
     const choice = services[line.id]
-    const revised = buyQuantity ? { ...line, quantity: buyQuantity, available: buyQuantity <= Math.min(line.quantity, line.product.stock) } : line
-    return rule && choice?.type ? { ...revised, stringing: { ...choice, fee: rule.fee } } : revised
+    return rule && choice?.type ? { ...line, stringing: { ...choice, fee: rule.fee } } : line
   })
   const stringing = lines.flatMap(line => line.stringing ? [{ itemId: line.id, type: line.stringing.type, tension: Number(line.stringing.tension) }] : [])
   const form = useForm({
@@ -60,6 +66,16 @@ export default function Checkout() {
   const lineSignature = JSON.stringify(lines.map(line => [line.id, line.quantity, unitPrice(line), line.stringing]))
   const appliedCoupon = coupon?.lineSignature === lineSignature ? coupon : null
   const canOrder = lines.length > 0 && (!requested.length || requested.length === lines.length) && lines.every(line => line.available)
+  const savedReview = readCheckoutReview(selection)
+  const currentReview = reviewLines(baseLines)
+  const changedLines = baseLines.filter(line => {
+    const key = cartLineKey(line)
+    const previous = savedReview?.[key]
+    return previous && (previous.price !== currentReview[key].price || previous.quantity !== line.quantity
+      || previous.available !== line.available)
+  })
+  const needsReview = reviewRequired || changedLines.length > 0
+  const totals = appliedCoupon?.data ?? checkoutTotals(lines)
 
   function fillAddress(address) {
     if (!address) return
@@ -106,8 +122,16 @@ export default function Checkout() {
   }
 
   async function submit(values) {
+    if (!canOrder || needsReview || methods.loading) return
     try {
-      const body = { ...values, itemIds: lines.map(line => line.id).sort(), buyQuantity, stringing, ...(appliedCoupon && { couponCode: appliedCoupon.code }) }
+      const expected = {
+        total: Number(totals.totalAmount),
+        items: lines.map(line => ({ id: line.id, quantity: line.quantity, unitPrice: Number(unitPrice(line)) }))
+          .sort((left, right) => left.id.localeCompare(right.id)),
+      }
+      const body = { ...values, itemIds: lines.map(line => line.id).sort(), buyQuantity, stringing,
+        ...(appliedCoupon && { couponCode: appliedCoupon.code }),
+        ...(methods.data?.checkoutReview && { expected }) }
       const signature = JSON.stringify(body)
       if (attempt.current?.signature !== signature) {
         attempt.current = { signature, key: crypto.randomUUID(), lines: snapshot ?? selected, selection: params.toString() }
@@ -129,7 +153,14 @@ export default function Checkout() {
       navigate('/account/orders/' + order.id, { replace: true })
     } catch (error) {
       applyFormError(form, error)
-      if (error.status === 409) { attempt.current = null; remember(null); setCoupon(null); setCouponMessage(''); cart.refresh() }
+      if (error.status === 409) {
+        attempt.current = null
+        remember(null)
+        setCoupon(null)
+        setCouponMessage('')
+        setReviewRequired(true)
+        cart.refresh()
+      }
     }
   }
 
@@ -176,17 +207,27 @@ export default function Checkout() {
             <legend>Phương thức thanh toán</legend>
             <label className="payment"><input type="radio" value="COD" {...register('paymentMethod')} /><Banknote size={22} aria-hidden="true" />
               <span><strong>COD</strong><small>Thanh toán khi nhận hàng</small></span></label>
-            <label className="payment"><input type="radio" value="VNPAY" disabled={!methods.data?.vnpay} {...register('paymentMethod')} />
+            {methods.data?.vnpay && <label className="payment"><input type="radio" value="VNPAY" {...register('paymentMethod')} />
               <img src="/images/vnpay.svg" width="72" height="22" alt="" />
-              <span><strong>VNPAY</strong><small>{methods.data?.vnpay ? 'Thanh toán trực tuyến qua cổng VNPAY' : 'Hiện chưa khả dụng'}</small></span></label>
+              <span><strong>VNPAY</strong><small>Thanh toán trực tuyến qua cổng VNPAY</small></span></label>}
             {methods.data?.vietqr && <label className="payment"><input type="radio" value="VIETQR" {...register('paymentMethod')} />
               <span><strong>Chuyển khoản VietQR</strong><small>Quét mã trong chi tiết đơn. Cửa hàng xác nhận sau khi nhận tiền.</small></span></label>}
           </fieldset>
-          {!canOrder && <p className="form-error">Vui lòng điều chỉnh những mặt hàng không khả dụng trong giỏ.</p>}
+          {!canOrder && <p className="form-error">Một số món đã hết hàng, thiếu số lượng hoặc không còn trong giỏ.
+            {' '}<Link to="/cart">Kiểm tra giỏ hàng</Link></p>}
+          {needsReview && canOrder && <div role="status">
+            <p>Giá, số lượng hoặc ưu đãi đã thay đổi. Hãy kiểm tra lại tóm tắt đơn hàng.</p>
+            {changedLines.map(line => <p key={line.id}>{line.product.name} {variantLabel(line.variant)} · {line.quantity} × {money(unitPrice(line))}</p>)}
+            <button type="button" className="outline" onClick={() => {
+              saveCheckoutReview(selection, baseLines)
+              setReviewRequired(false)
+              form.clearErrors('root')
+            }}>Xác nhận thông tin cập nhật</button>
+          </div>}
           {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
-          <button className="solid" disabled={!canOrder || isSubmitting || cart.pending || checkingCoupon}>{isSubmitting ? 'Đang đặt hàng…' : 'Đặt hàng'}</button>
+          <button className="solid checkout-submit" disabled={!canOrder || needsReview || methods.loading || isSubmitting || cart.pending || checkingCoupon}>{isSubmitting ? 'Đang đặt hàng…' : 'Đặt hàng'}</button>
         </form>
-        <CartSummary {...(appliedCoupon?.data ?? checkoutTotals(lines))}><ul className="order-lines">{lines.map(line => <li key={line.id}>
+        <CartSummary {...totals}><ul className="order-lines">{lines.map(line => <li key={line.id}>
           <span>{line.product.name} {variantLabel(line.variant)} × {line.quantity}</span><strong>{money(line.quantity * unitPrice(line))}</strong>
         </li>)}</ul>
           <form className="form-stack" onSubmit={checkCoupon}>

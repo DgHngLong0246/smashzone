@@ -1,31 +1,9 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext.jsx'
 import { useStore } from '../../contexts/StoreContext.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { api } from '../../services/api.js'
 import { Pagination, Resource } from '../../components/common/UI.jsx'
-
-export function SaveProduct({ product }) {
-  const { user } = useAuth()
-  const { notify } = useStore()
-  const location = useLocation()
-  const [pending, setPending] = useState(false)
-  const path = '/shopping/wishlist/' + product.id
-  const status = useResource(user ? path : null, { owner: user?.id })
-  const saved = status.data?.saved ?? false
-  if (!user) return <Link className="outline" to="/login" state={{ from: location }}>Đăng nhập để lưu yêu thích</Link>
-  async function save() {
-    setPending(true)
-    try {
-      if (saved) await api.delete(path)
-      else await api.put(path)
-      status.reload()
-      notify(saved ? 'Đã bỏ yêu thích.' : 'Đã lưu vào yêu thích.')
-    } catch (error) { notify(error.message) } finally { setPending(false) }
-  }
-  return <button className="outline" type="button" aria-pressed={saved} disabled={pending || status.loading} onClick={save}>{saved ? 'Bỏ yêu thích' : 'Lưu yêu thích'}</button>
-}
 
 export default function ProductReviews({ productId }) {
   const { user } = useAuth()
