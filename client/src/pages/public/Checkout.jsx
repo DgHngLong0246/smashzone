@@ -104,7 +104,7 @@ export default function Checkout() {
       remember(null)
       navigate(data.paymentMethod === 'VNPAY' ? '/payment-result?order=' + data.id : '/account/orders/' + data.id, { replace: true })
     } catch (error) {
-      notify(error.status === 404 ? 'Chưa tìm thấy đơn cho lần gửi gần nhất.' : error.message)
+      notify(error.status === 404 ? 'Chưa tìm thấy đơn cho lần gửi gần nhất.' : error.message, 'error')
     } finally { setRecovering(false) }
   }
 
@@ -144,7 +144,7 @@ export default function Checkout() {
           const { data } = await api.post('/payments/vnpay/' + order.id + '/create')
           window.location.assign(data.paymentUrl)
         } catch (error) {
-          notify(error.message)
+          notify(error.message, 'error')
           navigate('/payment-result?order=' + order.id, { replace: true })
         }
         return

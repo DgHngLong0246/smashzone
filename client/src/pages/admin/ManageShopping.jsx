@@ -27,7 +27,7 @@ export function ManageCoupons() {
       setEditing(null)
       request.reload()
       notify('Đã lưu mã ưu đãi.')
-    } catch (error) { notify(error.fields?.[0]?.message ?? error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.fields?.[0]?.message ?? error.message, 'error') } finally { setPending(false) }
   }
   const expiresAt = editing?.expiresAt && new Date(new Date(editing.expiresAt).valueOf() + 7 * 3_600_000 - 1).toISOString().slice(0, 10)
   return <Page title="Mã ưu đãi" actions={<button type="button" className="outline" onClick={() => setEditing({})}>Thêm mã</button>}>
@@ -62,7 +62,7 @@ export function ManageReviews() {
     try {
       await api.patch('/admin/shopping/reviews/' + review.id, { approved: !review.approved })
       request.reload()
-    } catch (error) { notify(error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
   }
   return <Page title="Đánh giá sản phẩm"><Resource request={request}>{(items, meta) => <>
     {items.length ? <ul className="form-stack">{items.map(review => <li className="panel form-stack" key={review.id}>
@@ -90,7 +90,7 @@ export function ManageBanners() {
     const file = event.target.files[0]
     if (!file) return
     if (file.size > 5 * 1024 * 1024) {
-      notify('Ảnh banner tối đa 5 MiB.')
+      notify('Ảnh banner tối đa 5 MiB.', 'warning')
       event.target.value = ''
       return
     }
@@ -101,7 +101,7 @@ export function ManageBanners() {
       const { data } = await api.post('/admin/uploads/images', body, { timeout: 150000 })
       imageField.current.value = data[0].imageUrl
       setPreview(data[0].imageUrl)
-    } catch (error) { notify(error.message) } finally { setUploading(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setUploading(false) }
   }
 
   async function submit(event) {
@@ -115,7 +115,7 @@ export function ManageBanners() {
       else await api.post(path, body)
       setEditing(null)
       request.reload()
-    } catch (error) { notify(error.fields?.[0]?.message ?? error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.fields?.[0]?.message ?? error.message, 'error') } finally { setPending(false) }
   }
   async function remove(id) {
     setPending(true)
@@ -124,7 +124,7 @@ export function ManageBanners() {
       if (page > 1 && request.data.length === 1) setPage(page - 1)
       else request.reload()
       if (editing?.id === id) setEditing(null)
-    } catch (error) { notify(error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
   }
   function open(banner) { setPreview(banner.imageUrl ?? ''); setEditing(banner) }
   return <Page title="Banner cửa hàng" actions={<button type="button" className="outline" disabled={uploading} onClick={() => open({})}>Thêm banner</button>}>

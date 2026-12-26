@@ -22,7 +22,7 @@ export default function ProductReviews({ productId }) {
       notify('Đánh giá đã được gửi để duyệt.')
       form.reset()
       request.reload()
-    } catch (error) { notify(error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
   }
   return <section className="store-section">
     <div className="section-heading"><h2>Đánh giá sản phẩm</h2></div>

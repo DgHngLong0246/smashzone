@@ -26,7 +26,7 @@ export function WishlistProvider({ children }) {
       request.reload()
       notify(saved ? 'Đã bỏ yêu thích.' : 'Đã lưu vào yêu thích.')
     } catch (error) {
-      notify(error.message)
+      notify(error.message, 'error')
     } finally {
       active.current = false
       setPending(false)

@@ -42,7 +42,7 @@ export function OrderList({ admin = false, filters }) {
     try {
       await api.patch('/admin/orders/' + id + '/status', { status: 'CONFIRMED' })
       notify('Đã xác nhận đơn hàng.')
-    } catch (error) { notify(error.message) } finally {
+    } catch (error) { notify(error.message, 'error') } finally {
       setConfirming(false)
       request.reload()
     }
@@ -95,7 +95,7 @@ export function OrderDetail({ admin = false }) {
     try {
       await api.patch(path + (admin ? '/status' : '/cancel'), admin ? { status } : {})
       notify('Đã cập nhật đơn hàng.')
-    } catch (error) { notify(error.message) } finally {
+    } catch (error) { notify(error.message, 'error') } finally {
       setPending(false)
       request.reload()
     }
@@ -108,7 +108,7 @@ export function OrderDetail({ admin = false }) {
       const message = { reconcile: 'Đã truy vấn giao dịch.', 'refund-request': 'Đã ghi nhận yêu cầu hoàn tiền thủ công.',
         'refund-record': 'Đã lưu kết quả hoàn tiền.' }
       notify(message[action])
-    } catch (error) { notify(error.message) } finally { setPending(false); request.reload() }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false); request.reload() }
   }
 
   async function confirmTransfer(event) {
@@ -119,7 +119,7 @@ export function OrderDetail({ admin = false }) {
       await api.post(path + '/vietqr/confirm', { reference })
       notify('Đã ghi nhận tiền chuyển khoản.')
       request.reload()
-    } catch (error) { notify(error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
   }
 
   return <Resource request={request}>{order =>

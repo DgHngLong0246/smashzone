@@ -48,7 +48,7 @@ function Detail({ product }) {
         saveCheckoutReview(selection, [line])
         navigate('/checkout?' + selection)
       }
-    } catch (error) { notify(error.message) }
+    } catch (error) { notify(error.message, 'error') }
   }
 
   return <section className="wrap page">

@@ -26,7 +26,7 @@ export default function ManageProducts() {
       else await api.patch('/products/' + product.id, { isActive: true })
       notify(product.isActive ? 'Đã ẩn sản phẩm.' : 'Đã mở lại sản phẩm.')
       request.reload()
-    } catch (error) { notify(error.message) } finally { setPending('') }
+    } catch (error) { notify(error.message, 'error') } finally { setPending('') }
   }
 
   return <Page title="Quản lý sản phẩm" actions={<Link className="solid" to="/admin/products/new">Thêm sản phẩm</Link>}>

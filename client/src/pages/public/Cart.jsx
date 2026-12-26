@@ -15,7 +15,7 @@ export default function Cart() {
   const selection = new URLSearchParams(selected.map(line => ['item', cartLineKey(line)])).toString()
 
   async function change(line, quantity) {
-    try { await cart.change(line, quantity) } catch (error) { notify(error.message) }
+    try { await cart.change(line, quantity) } catch (error) { notify(error.message, 'error') }
   }
   if (cart.loading) return <Loading />
   if (cart.error) return <Page title="Giỏ hàng"><RequestError error={cart.error} retry={cart.refresh} /></Page>

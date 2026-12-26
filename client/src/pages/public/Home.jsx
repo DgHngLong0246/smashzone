@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Package, ShieldCheck, Truck } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Grid3X3, Package, ShieldCheck, Truck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ProductGrid, ProductImage } from '../../components/products/ProductCard.jsx'
 import { Empty, Resource } from '../../components/common/UI.jsx'
@@ -35,10 +35,12 @@ function Hero({ banners }) {
           if (count > 1 && Math.abs(distance) > 50) { setAutoplay(false); move(distance > 0 ? -1 : 1) }
         }}>
         <div className="home-hero-copy">
-          <h1>{banner?.title ?? 'Trang bị cho trận đấu tiếp theo'}</h1>
+          <span className="hero-kicker">SmashZone Badminton</span>
+          <h1>{banner?.title ?? <>Trang bị cho<br /><em>trận đấu</em> tiếp theo</>}</h1>
           {!banner && <p>Vợt, giày và phụ kiện cầu lông cho từng lối chơi.</p>}
           <Link className="cta" to={banner?.link ?? '/products'}>
             {banner ? 'Xem chương trình' : 'Khám phá sản phẩm'}
+            <ArrowRight size={18} aria-hidden="true" />
           </Link>
           {count > 1 &&
             <div className="hero-controls">
@@ -160,6 +162,25 @@ export default function Home() {
     <>
       {/* Hero */}
       <Hero banners={banners.data ?? []} />
+
+      <section className="wrap store-section home-categories" aria-labelledby="home-categories-title">
+        <div className="section-heading">
+          <h2 id="home-categories-title">Mua theo danh mục</h2>
+          <Link to="/products/all">Tất cả sản phẩm <ArrowRight size={16} aria-hidden="true" /></Link>
+        </div>
+        <Resource request={categories}>{items => items.length ? <ul className="quick-categories">
+          {items.map(category => <li key={category.id}>
+            <Link to={'/products/category/' + category.slug}>
+              <span className="quick-category-photo">
+                {category.imageUrl
+                  ? <ProductImage product={{ name: '', images: [{ imageUrl: category.imageUrl }] }} sizes="72px" loading="lazy" />
+                  : <Grid3X3 size={22} aria-hidden="true" />}
+              </span>
+              <strong>{category.name}</strong>
+            </Link>
+          </li>)}
+        </ul> : <Empty title="Chưa có danh mục" />}</Resource>
+      </section>
 
       <NewProducts categories={categories.data ?? []} />
 

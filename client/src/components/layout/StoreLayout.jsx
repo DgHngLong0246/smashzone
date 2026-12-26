@@ -1,4 +1,4 @@
-import { ChevronDown, Menu, Search, ShoppingBag, UserRound, Heart, Zap } from 'lucide-react'
+import { ChevronDown, Menu, Search, ShoppingBag, UserRound, Heart, Zap, Sun, Moon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext.jsx'
@@ -10,6 +10,48 @@ import { catalogSearchParams } from '../../utils/catalogSearch.js'
 const links = [
   ['/brands', 'Thương hiệu'], ['/about', 'Giới thiệu'], ['/contact', 'Liên hệ'],
 ]
+
+const themes = [
+  ['light', 'Sáng'], ['dark', 'Tối'], ['system', 'Theo hệ thống'],
+]
+
+function ThemePicker() {
+  const [preference, setPreference] = useState(() => document.documentElement.dataset.themePreference ?? 'system')
+  const [isDark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const action = isDark ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'
+
+  useEffect(() => {
+    const system = window.matchMedia('(prefers-color-scheme: dark)')
+    function apply() {
+      const dark = preference === 'dark' || (preference === 'system' && system.matches)
+      setDark(dark)
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      document.querySelector('meta[name="theme-color"]').content = dark ? '#0F172A' : '#F8FAFC'
+    }
+    apply()
+    if (preference !== 'system') return
+    system.addEventListener('change', apply)
+    return () => system.removeEventListener('change', apply)
+  }, [preference])
+
+  function change(value) {
+    document.documentElement.dataset.themePreference = value
+    try { localStorage.setItem('smashzone-theme', value) } catch {}
+    setPreference(value)
+  }
+
+  return <div className="theme-picker">
+    <button type="button" title={action} aria-label={action} onClick={() => change(isDark ? 'light' : 'dark')}>
+      {isDark ? <Sun key="sun" size={20} /> : <Moon key="moon" size={20} />}
+    </button>
+    <label title="Chế độ giao diện">
+      <ChevronDown size={15} aria-hidden="true" />
+      <select aria-label="Chế độ giao diện" value={preference} onChange={event => change(event.target.value)}>
+        {themes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+    </label>
+  </div>
+}
 
 function SearchForm() {
   const navigate = useNavigate()
@@ -83,7 +125,7 @@ export default function StoreLayout() {
       onClick={event => { if (event.target.closest('a')) menu.current?.close() }}>
       <NavLink to="/">Trang chủ</NavLink>
       <details className="category-menu" key={pathname}>
-        <summary>Sản phẩm <ChevronDown size={14} aria-hidden="true" /></summary>
+        <summary className={pathname.startsWith('/products') && !new URLSearchParams(search).has('promo') ? 'current' : undefined}>Sản phẩm <ChevronDown size={14} aria-hidden="true" /></summary>
         <ul>
           <li><Link to="/products" onClick={event => { event.currentTarget.closest('details').open = false }}>Khám phá danh mục</Link></li>
           {categories.data?.map(category =>
@@ -144,6 +186,7 @@ export default function StoreLayout() {
 
           {/* Actions */}
           <div className="actions">
+            <ThemePicker />
             {user ? <>
               {user.role === 'ADMIN' && <Link to="/admin" className="solid" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}>Quản trị</Link>}
               <Link to="/account" aria-label="Tài khoản"><UserRound size={20} aria-hidden="true" /></Link>

@@ -27,7 +27,7 @@ export function Profile() {
     setPending(true)
     try {
       await logout()
-    } catch (error) { notify(error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
   }
 
   return <Page title="Hồ sơ">

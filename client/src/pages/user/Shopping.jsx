@@ -41,11 +41,11 @@ export function Addresses() {
       else await api.post(path, body)
       setEdit(null)
       request.reload()
-    } catch (error) { notify(error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
   }
   async function remove(id) {
     setPending(true)
-    try { await api.delete(path + '/' + id); request.reload() } catch (error) { notify(error.message) }
+    try { await api.delete(path + '/' + id); request.reload() } catch (error) { notify(error.message, 'error') }
     finally { setPending(false) }
   }
   return <Page title="Sổ địa chỉ" actions={<button type="button" className="outline" onClick={() => setEdit({})}>Thêm địa chỉ</button>}>

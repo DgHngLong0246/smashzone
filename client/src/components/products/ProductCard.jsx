@@ -60,7 +60,7 @@ export default function ProductCard({ product, extra }) {
   const outOfStock = !product.stock
 
   async function addProduct() {
-    try { await add(product) } catch (error) { notify(error.message) }
+    try { await add(product) } catch (error) { notify(error.message, 'error') }
   }
 
   return (

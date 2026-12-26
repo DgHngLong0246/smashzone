@@ -53,7 +53,7 @@ export default function ManageRecords({ collection }) {
       if (editing?.id === id) edit(null)
       request.reload()
       notify('Đã xóa ' + label + '.')
-    } catch (failure) { notify(failure.message) } finally { setPending(false) }
+    } catch (failure) { notify(failure.message, 'error') } finally { setPending(false) }
   }
 
   return <Page title={'Quản lý ' + label}>

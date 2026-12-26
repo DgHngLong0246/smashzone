@@ -23,7 +23,7 @@ export default function ManageUsers() {
       await api.patch('/admin/users/' + account.id + '/status', { isActive: !account.isActive })
       notify('Đã cập nhật tài khoản.')
       request.reload()
-    } catch (error) { notify(error.message) } finally { setPending(false) }
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
   }
 
   return <Page title="Quản lý người dùng">

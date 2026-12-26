@@ -46,7 +46,7 @@ export function CartProvider({ children }) {
       const items = draft.lines.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity }))
       const promise = items.length
         ? api.post('/cart/merge', { items, mergeId: draft.mergeId }).then(({ data }) => {
-          if (data.changes.some(item => item.appliedQuantity < item.quantity)) notify('Một số mặt hàng trong giỏ khách đã được điều chỉnh theo tồn kho.')
+          if (data.changes.some(item => item.appliedQuantity < item.quantity)) notify('Một số mặt hàng trong giỏ khách đã được điều chỉnh theo tồn kho.', 'warning')
           if (readGuest().mergeId === draft.mergeId) {
             const mergedKeys = new Set(draft.lines.map(cartLineKey))
             const guestExclusions = readCartExclusions()

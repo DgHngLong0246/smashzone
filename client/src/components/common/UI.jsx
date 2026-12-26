@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { cloneElement, useId, useRef } from 'react'
 import { PackageOpen } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
@@ -11,7 +11,14 @@ export function Page({ title, children, actions }) {
 }
 
 export function Field({ label, error, children }) {
-  return <label className="field"><span>{label}</span>{children}{error && <small role="alert">{error.message}</small>}</label>
+  const errorId = useId()
+  return <label className="field"><span>{label}</span>
+    {error ? cloneElement(children, {
+      'aria-invalid': true,
+      'aria-describedby': [children.props['aria-describedby'], errorId].filter(Boolean).join(' '),
+    }) : children}
+    {error && <small id={errorId} role="alert">{error.message}</small>}
+  </label>
 }
 
 export function ConfirmButton({ children, message, onConfirm, className = 'outline', disabled = false }) {
