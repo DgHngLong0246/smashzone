@@ -1,4 +1,4 @@
-import { ChevronDown, Menu, Search, ShoppingBag, UserRound, Heart, Zap, Sun, Moon } from 'lucide-react'
+import { House, Package, Flame, Trophy, Lightbulb, MessageCircle, UserPlus, LayoutDashboard, ChevronDown, Menu, Search, ShoppingBag, UserRound, Heart, Zap, Sun, Moon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext.jsx'
@@ -6,9 +6,10 @@ import { useCart } from '../../contexts/CartContext.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { contact, policies } from '../../services/storeInfo.js'
 import { catalogSearchParams } from '../../utils/catalogSearch.js'
+import DecorativeBackground from './DecorativeBackground.jsx'
 
 const links = [
-  ['/brands', 'Thương hiệu'], ['/about', 'Giới thiệu'], ['/contact', 'Liên hệ'],
+  ['/brands', 'Thương hiệu', Trophy], ['/about', 'Giới thiệu', Lightbulb], ['/contact', 'Liên hệ', MessageCircle],
 ]
 
 const themes = [
@@ -113,7 +114,7 @@ function SearchForm() {
 
 export default function StoreLayout() {
   const { user } = useAuth()
-  const { count } = useCart()
+  const { count, added } = useCart()
   const { pathname, search } = useLocation()
   const categories = useResource('/categories', { limit: 100 }, true)
   const payments = useResource('/payments/methods')
@@ -123,9 +124,9 @@ export default function StoreLayout() {
   const navigation = (
     <nav aria-label="Điều hướng chính"
       onClick={event => { if (event.target.closest('a')) menu.current?.close() }}>
-      <NavLink to="/">Trang chủ</NavLink>
+      <NavLink to="/"><House size={17} />Trang chủ</NavLink>
       <details className="category-menu" key={pathname}>
-        <summary className={pathname.startsWith('/products') && !new URLSearchParams(search).has('promo') ? 'current' : undefined}>Sản phẩm <ChevronDown size={14} aria-hidden="true" /></summary>
+        <summary className={pathname.startsWith('/products') && !new URLSearchParams(search).has('promo') ? 'current' : undefined}><Package size={17} />Sản phẩm <ChevronDown size={14} aria-hidden="true" /></summary>
         <ul>
           <li><Link to="/products" onClick={event => { event.currentTarget.closest('details').open = false }}>Khám phá danh mục</Link></li>
           {categories.data?.map(category =>
@@ -139,14 +140,15 @@ export default function StoreLayout() {
       </details>
       <Link to="/products?promo=true"
         aria-current={pathname === '/products' && new URLSearchParams(search).get('promo') === 'true' ? 'page' : undefined}>
-        Khuyến mãi
+        <Flame size={17} />Khuyến mãi
       </Link>
-      {links.map(([path, label]) => <NavLink key={path} to={path}>{label}</NavLink>)}
+      {links.map(([path, label, Icon]) => <NavLink key={path} to={path}><Icon size={17} />{label}</NavLink>)}
     </nav>
   )
 
   return (
     <>
+      <DecorativeBackground quiet={pathname.startsWith('/admin')} />
       <header className="site-header">
         <div className="wrap header-row">
           {/* Mobile trigger */}
@@ -175,9 +177,9 @@ export default function StoreLayout() {
             </div>
             {navigation}
             <nav aria-label="Tài khoản">
-              {user?.role === 'ADMIN' && <Link to="/admin" onClick={() => menu.current.close()}>Quản trị</Link>}
-              {user ? <Link to="/account/wishlist" onClick={() => menu.current.close()}>Sản phẩm yêu thích</Link>
-                : <Link to="/register" onClick={() => menu.current.close()}>Đăng ký</Link>}
+              {user?.role === 'ADMIN' && <Link to="/admin" onClick={() => menu.current.close()}><LayoutDashboard size={17} />Quản trị</Link>}
+              {user ? <Link to="/account/wishlist" onClick={() => menu.current.close()}><Heart size={17} />Sản phẩm yêu thích</Link>
+                : <Link to="/register" onClick={() => menu.current.close()}><UserPlus size={17} />Đăng ký</Link>}
             </nav>
           </dialog>
 
@@ -188,17 +190,17 @@ export default function StoreLayout() {
           <div className="actions">
             <ThemePicker />
             {user ? <>
-              {user.role === 'ADMIN' && <Link to="/admin" className="solid" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}>Quản trị</Link>}
+              {user.role === 'ADMIN' && <Link to="/admin" className="solid" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}><LayoutDashboard size={17} />Quản trị</Link>}
               <Link to="/account" aria-label="Tài khoản"><UserRound size={20} aria-hidden="true" /></Link>
               <Link to="/account/wishlist" aria-label="Yêu thích"><Heart size={19} aria-hidden="true" /></Link>
             </> : <>
               <Link to="/login" className="btn-login" aria-label="Đăng nhập">
                 <UserRound className="mobile-login-icon" size={20} aria-hidden="true" /><span>Đăng nhập</span>
               </Link>
-              <Link to="/register" className="btn-register">Đăng ký</Link>
+              <Link to="/register" className="btn-register"><UserPlus size={17} />Đăng ký</Link>
             </>}
             <Link to="/cart" className="cart-icon" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
-              <ShoppingBag size={21} aria-hidden="true" />
+              <ShoppingBag className={added ? 'cart-added' : undefined} key={added} size={21} aria-hidden="true" />
               {count > 0 && <span>{count}</span>}
             </Link>
           </div>

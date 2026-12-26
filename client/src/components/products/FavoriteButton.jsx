@@ -22,5 +22,5 @@ export default function FavoriteButton({ product, compact = false }) {
 
   return <button type="button" className={className} aria-pressed={saved}
     aria-label={label + ' ' + product.name} disabled={loading || request.loading || pending}
-    onClick={() => toggle(product.id)}>{compact ? icon : label}</button>
+    onClick={() => toggle(product.id)}>{icon}{!compact && label}</button>
 }

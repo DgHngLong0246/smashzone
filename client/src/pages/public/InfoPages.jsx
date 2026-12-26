@@ -1,3 +1,4 @@
+import { Trophy } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 import { Empty, NotFound, Page, Resource } from '../../components/common/UI.jsx'
 import { useResource } from '../../hooks/useResource.js'
@@ -6,7 +7,7 @@ import { freeShippingMinimum, money, standardShippingFee } from '../../utils/for
 
 export function Brands() {
   const request = useResource('/brands', { limit: 100 }, true)
-  return <Page title="Thương hiệu"><Resource request={request}>{brands => brands.length
+  return <Page title={<span className="store-title" data-tone="gold"><span><Trophy size={23} aria-hidden="true" /></span>Thương hiệu</span>}><Resource request={request}>{brands => brands.length
     ? <div className="brand-grid">{brands.map(brand => <Link key={brand.id} to={'/products?brand=' + brand.id}>{brand.name}</Link>)}</div>
     : <Empty title="Chưa có thương hiệu" />}</Resource></Page>
 }

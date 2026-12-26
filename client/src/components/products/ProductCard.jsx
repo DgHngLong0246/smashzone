@@ -1,4 +1,4 @@
-import { ImageOff, ShoppingBag } from 'lucide-react'
+import { ImageOff, ShoppingCart } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useCart } from '../../contexts/CartContext.jsx'
@@ -72,7 +72,6 @@ export default function ProductCard({ product, extra }) {
 
         {/* Badges */}
         {discount > 0 && <span className="pc-badge pc-badge--discount">−{discount}%</span>}
-        {outOfStock   && <span className="pc-badge pc-badge--sold-out">Hết hàng</span>}
       </Link>
 
       <FavoriteButton product={product} compact />
@@ -81,18 +80,19 @@ export default function ProductCard({ product, extra }) {
         {brand?.name && <p className="product-brand">{brand.name}</p>}
         <h3 className="pc-name"><Link to={detail}>{product.name}</Link></h3>
         <Price product={product} />
+        <span className={outOfStock ? 'out-of-stock' : 'stock'}>{outOfStock ? 'Hết hàng' : 'Còn hàng'}</span>
         <div className="pc-buy">
           {product.hasVariants && product.stock > 0
             ? <Link className="solid" to={detail}
                 aria-label={'Chọn biến thể cho ' + product.name}>
-                <ShoppingBag size={15} /> Chọn biến thể
+                <ShoppingCart size={15} /> Chọn biến thể
               </Link>
             : <button
                 className="solid"
                 disabled={outOfStock || loading || pending}
                 onClick={addProduct}
                 aria-label={'Thêm ' + product.name + ' vào giỏ'}>
-                <ShoppingBag size={15} />
+                <ShoppingCart size={15} />
                 {outOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}
               </button>}
         </div>

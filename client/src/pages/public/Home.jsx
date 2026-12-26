@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Grid3X3, Package, ShieldCheck, Truck } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Grid3X3, LayoutGrid, Sparkles, Flame, Zap, Package, ShieldCheck, Truck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { ProductGrid, ProductImage } from '../../components/products/ProductCard.jsx'
 import { Empty, Resource } from '../../components/common/UI.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { policies } from '../../services/storeInfo.js'
 import { freeShippingMinimum, money } from '../../utils/format.js'
+import { Shuttle } from '../../components/layout/DecorativeBackground.jsx'
+
+function SectionTitle({ icon: Icon, children, id }) {
+  return <h2 className="store-title" id={id}><span><Icon size={23} aria-hidden="true" /></span>{children}</h2>
+}
 
 function Hero({ banners }) {
   const [index, setIndex] = useState(0)
@@ -34,9 +39,14 @@ function Hero({ banners }) {
           touch.current = null
           if (count > 1 && Math.abs(distance) > 50) { setAutoplay(false); move(distance > 0 ? -1 : 1) }
         }}>
+        {!banner && <svg className="hero-flight" viewBox="0 0 250 200" fill="none" stroke="currentColor" aria-hidden="true">
+          <path d="M4 195Q66 84 184 57M39 178Q99 86 180 64" strokeDasharray="5 7" />
+          <g transform="translate(164 22) scale(.72) rotate(25 50 50)" strokeWidth="4"><Shuttle /></g>
+          <path fill="currentColor" d="M115 28q0 16 16 16-16 0-16 16 0-16-16-16 16 0 16-16M184 116q0 10 10 10-10 0-10 10 0-10-10-10 10 0 10-10" />
+        </svg>}
         <div className="home-hero-copy">
           <span className="hero-kicker">SmashZone Badminton</span>
-          <h1>{banner?.title ?? <>Trang bị cho<br /><em>trận đấu</em> tiếp theo</>}</h1>
+          <h1 key={banner?.id}>{banner?.title ?? <>Trang bị cho<br /><em>trận đấu</em> tiếp theo</>}</h1>
           {!banner && <p>Vợt, giày và phụ kiện cầu lông cho từng lối chơi.</p>}
           <Link className="cta" to={banner?.link ?? '/products'}>
             {banner ? 'Xem chương trình' : 'Khám phá sản phẩm'}
@@ -71,13 +81,13 @@ function Hero({ banners }) {
   )
 }
 
-function Showcase({ title, params, path = '/products', actions, empty }) {
+function Showcase({ tone, icon, title, params, path = '/products', actions, empty }) {
   const request = useResource(path, params)
   return (
-    <section className="wrap store-section">
+    <section className="wrap store-section" data-tone={tone}>
       <div className="section-heading">
-        <h2>{title}</h2>
-        {actions ?? <Link to={'/products?' + new URLSearchParams({ ...params, limit: '12' })}>Xem tất cả</Link>}
+        <SectionTitle icon={icon}>{title}</SectionTitle>
+        {actions ?? <Link to={'/products?' + new URLSearchParams({ ...params, limit: '12' })}>Xem tất cả <ArrowRight size={16} aria-hidden="true" /></Link>}
       </div>
       <Resource request={request}>
         {items => items.length ? <ProductGrid items={items} /> : empty ?? <Empty title="Chưa có sản phẩm phù hợp" />}
@@ -91,6 +101,7 @@ function NewProductCarousel({ items }) {
   const [position, setPosition] = useState('none')
 
   function updatePosition() {
+    if (!track.current) return
     const { scrollLeft, scrollWidth, clientWidth } = track.current
     const end = scrollWidth - clientWidth
     setPosition(end <= 1 ? 'none' : scrollLeft <= 1 ? 'start' : scrollLeft >= end - 1 ? 'end' : 'middle')
@@ -132,8 +143,8 @@ function NewProducts({ categories }) {
   const request = useResource('/products', { ...filters, limit: 15 })
 
   return (
-    <section className="wrap store-section new-products" aria-labelledby="new-products-title">
-      <h2 id="new-products-title">Sản phẩm mới</h2>
+    <section className="wrap store-section new-products" data-tone="cyan" aria-labelledby="new-products-title">
+      <SectionTitle icon={Sparkles} id="new-products-title">Sản phẩm mới</SectionTitle>
       <div className="new-products-panel">
         <div className="new-products-filters" role="group" aria-label="Lọc sản phẩm mới theo danh mục">
           <button type="button" aria-pressed={!category} onClick={() => setCategory('')}>Tất cả</button>
@@ -148,7 +159,7 @@ function NewProducts({ categories }) {
             : <Empty title="Chưa có sản phẩm phù hợp" />}
         </Resource>
       </div>
-      <Link className="new-products-all" to={'/products?' + new URLSearchParams({ ...filters, limit: '12' })}>Xem tất cả</Link>
+      <Link className="new-products-all" to={'/products?' + new URLSearchParams({ ...filters, limit: '12' })}>Xem tất cả <ArrowRight size={16} aria-hidden="true" /></Link>
     </section>
   )
 }
@@ -165,7 +176,7 @@ export default function Home() {
 
       <section className="wrap store-section home-categories" aria-labelledby="home-categories-title">
         <div className="section-heading">
-          <h2 id="home-categories-title">Mua theo danh mục</h2>
+          <SectionTitle icon={LayoutGrid} id="home-categories-title">Mua theo danh mục</SectionTitle>
           <Link to="/products/all">Tất cả sản phẩm <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
         <Resource request={categories}>{items => items.length ? <ul className="quick-categories">
@@ -185,7 +196,7 @@ export default function Home() {
       <NewProducts categories={categories.data ?? []} />
 
       {/* Bán chạy */}
-      <Showcase title="Bán chạy" path="/shopping/best-sellers" params={{ period }}
+      <Showcase tone="peach" icon={Flame} title="Bán chạy" path="/shopping/best-sellers" params={{ period }}
         empty={<Empty title="Chưa có dữ liệu bán chạy trong kỳ này">
           <Link className="outline" to="/products/all?stock=available&sort=newest">Xem sản phẩm còn hàng</Link>
         </Empty>} actions={
@@ -202,7 +213,7 @@ export default function Home() {
       {/* Banner chương trình */}
       {banners.data?.length > 1 &&
         <section className="wrap store-section" id="chuong-trinh">
-          <div className="section-heading"><h2>Chương trình tại cửa hàng</h2></div>
+          <div className="section-heading"><SectionTitle icon={Sparkles}>Chương trình tại cửa hàng</SectionTitle></div>
           <ul className="banner-grid">
             {banners.data.slice(1, 3).map(banner => (
               <li key={banner.id}>
@@ -216,10 +227,11 @@ export default function Home() {
         </section>}
 
       {/* Đang khuyến mãi */}
-      <Showcase title="Đang khuyến mãi" params={{ promo: 'true', limit: 4 }} />
+      <Showcase tone="pink" icon={Zap} title="Đang khuyến mãi" params={{ promo: 'true', limit: 4 }} />
 
       {/* Service links */}
-      <section className="wrap store-section" aria-label="Dịch vụ cửa hàng">
+      <section className="wrap store-section" data-tone="mint" aria-label="Dịch vụ cửa hàng">
+        <SectionTitle icon={ShieldCheck}>Dịch vụ cửa hàng</SectionTitle>
         <div className="service-links">
           <Link to="/policies/shipping">
             <span className="service-icon"><Truck size={22} aria-hidden="true" /></span>

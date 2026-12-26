@@ -1,0 +1,198 @@
+/* Ambient palette and readable foregrounds */
+:root {
+  --lavender: #ede9fe;
+  --blush: #fce7f3;
+  --sky: #dbeafe;
+  --mint: #ccfbf1;
+  --cream: #fef3c7;
+  --peach: #ffedd5;
+  --violet: #8b5cf6;
+  --cyan: #0891b2;
+  --orange: #c2410c;
+  --gold: #966006;
+  --sale: linear-gradient(115deg, #c51d38, #c21570);
+  --glass: color-mix(in srgb, var(--color-surface) 89%, transparent);
+}
+:root[data-theme="dark"] {
+  --lavender: #3d296d;
+  --blush: #5a234e;
+  --sky: #193569;
+  --mint: #104442;
+  --cream: #493921;
+  --peach: #583027;
+  --violet: #a78bfa;
+  --cyan: #22d3ee;
+  --orange: #fdba74;
+  --gold: #fcd34d;
+}
+
+#root { isolation: isolate; }
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(130deg, var(--lavender), var(--sky) 48%, var(--blush));
+}
+.aurora::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  background:
+    radial-gradient(ellipse 42% 48% at 8% 14%, var(--blush) 12%, transparent 100%),
+    radial-gradient(ellipse 38% 50% at 88% 22%, var(--mint), transparent),
+    radial-gradient(ellipse 46% 49% at 14% 82%, var(--mint), transparent),
+    radial-gradient(ellipse 28% 34% at 55% 103%, var(--cream), transparent),
+    radial-gradient(ellipse 44% 50% at 98% 86%, var(--peach), transparent);
+}
+.aurora > svg { position: absolute; opacity: .14; }
+.aurora .court { width: 23rem; right: -8rem; top: 28%; rotate: -26deg; color: var(--blue); opacity: .08; }
+.aurora .flight { width: 28rem; left: -6rem; top: 46%; color: var(--violet); }
+.aurora[data-quiet="true"] { opacity: .42; }
+[data-theme="dark"] .aurora { opacity: .62; }
+[data-theme="dark"] .aurora[data-quiet="true"] { opacity: .3; }
+[data-theme="dark"] .aurora > svg { filter: drop-shadow(0 0 5px currentColor); }
+@media (max-width: 767px) {
+  .aurora > svg:nth-child(even), .aurora .court { display: none; }
+  .aurora > svg { scale: .7; }
+}
+
+/* Navigation */
+.search input { text-overflow: ellipsis; }
+.site-header nav > a, .site-header .category-menu summary {
+  display: flex;
+  align-items: center;
+  gap: .36rem;
+}
+.site-header nav svg { flex: none; color: var(--color-accent); }
+.site-header .lucide-package { color: var(--blue); }
+.site-header .lucide-flame { color: var(--orange); }
+.site-header .lucide-trophy { color: var(--gold); }
+.site-header .lucide-lightbulb, .site-header .lucide-heart { color: var(--pink); }
+.site-header .lucide-message-circle { color: var(--teal); }
+.site-header :is([aria-current="page"], summary.current) {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--violet) 38%, transparent);
+}
+.mobile-menu .category-menu summary { padding: .75rem 1rem; font-size: .95rem; }
+@media (min-width: 1280px) {
+  .desktop-nav nav > a, .desktop-nav .category-menu summary { padding-inline: .42rem; }
+  .header-row .actions a { white-space: nowrap; }
+  .header-row .actions a[aria-label="Tài khoản"], .header-row .actions a[aria-label="Yêu thích"] { padding-inline: .45rem; }
+}
+@media (min-width: 1280px) and (max-width: 1399px) {
+  .header-row { padding-inline: 1rem; gap: .55rem; }
+  .desktop-nav nav { gap: 0; }
+  .desktop-nav nav > a, .desktop-nav .category-menu summary { font-size: .8rem; }
+  .header-row .btn-login span { display: none; }
+  .header-row .brand { font-size: 1.3rem; }
+}
+
+/* Hero and storefront sections */
+.hero-flight {
+  position: absolute;
+  width: 23%;
+  top: 8%;
+  left: 42%;
+  color: #98fff5;
+  opacity: .8;
+  pointer-events: none;
+  z-index: 1;
+}
+.home-hero-copy em {
+  white-space: nowrap;
+  color: var(--hero-accent);
+  background: linear-gradient(100deg, #6fffe0, #97edff 55%, #ffc2f0);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  padding-right: .12em;
+}
+@media (max-width: 1023px) { .hero-flight { top: 2%; left: 45%; width: 18%; } }
+@media (max-width: 767px) { .hero-flight { left: auto; right: 1rem; width: 16%; } }
+@media (max-width: 400px) {
+  .hero-flight { display: none; }
+  .home-hero-copy { padding: 1rem; }
+  .home-hero-copy h1 { font-size: 8.2vw; }
+  .home-hero .cta { padding: .75rem 1rem; font-size: .9rem; }
+}
+
+.store-section { position: relative; isolation: isolate; --tint: var(--lavender); --ink: var(--color-accent); }
+[data-tone="cyan"] { --tint: var(--sky); --ink: var(--cyan); }
+[data-tone="peach"] { --tint: var(--peach); --ink: var(--orange); }
+[data-tone="pink"] { --tint: var(--blush); --ink: var(--pink); }
+[data-tone="mint"] { --tint: var(--mint); --ink: var(--teal); }
+.store-title[data-tone="gold"] { --tint: var(--cream); --ink: var(--gold); }
+.store-section::before {
+  content: "";
+  position: absolute;
+  inset: .5rem 0;
+  z-index: -1;
+  border-radius: 32px;
+  background: linear-gradient(110deg, var(--tint), transparent 90%);
+  opacity: .82;
+  pointer-events: none;
+}
+.home-categories { padding-bottom: 1.5rem; }
+.store-section .section-heading { align-items: center; margin-bottom: 1rem; }
+.store-title, .store-section .section-heading a { display: flex; align-items: center; gap: .65rem; }
+.store-title > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--ink) 13%, var(--color-surface));
+  color: var(--ink);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--ink) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.service-links { margin-top: 1.25rem; }
+.brand-grid a { background: linear-gradient(120deg,var(--cream),var(--glass)); }
+.quick-categories a {
+  padding-inline: .4rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 25%, var(--color-surface));
+  transition: transform var(--transition), box-shadow var(--transition);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tone) 19%, var(--color-surface)), var(--glass));
+  border-radius: 20px;
+}
+.quick-category-photo { width: 4rem; height: 4rem; box-shadow: 0 0 0 3px var(--glass); }
+.product-body > :is(.stock,.out-of-stock) { align-self: flex-start; margin-block: .25rem; }
+.product-card:hover .product-photo img { transform: scale(1.055); }
+:is(.panel, .empty, .category-card, .new-products-filters) { background-color: var(--glass); }
+.auth-panel, .section-nav, .compare-dialog, .dialog { backdrop-filter: blur(10px); }
+.site-footer {
+  background: radial-gradient(ellipse at 0 100%, #502878, transparent 57%),
+    radial-gradient(ellipse at 100% 0, #17385a, transparent 54%), var(--hero-background);
+}
+.footer-col h4, .footer-bottom, .footer-brand p, .footer-col nav a { color: #e4e5fa; }
+@media (max-width: 639px) {
+  .store-title > span { width: 36px; height: 36px; border-radius: 12px; }
+  .store-title { gap: .45rem; }
+  .store-section .section-heading a { margin-left: auto; }
+  .quick-category-photo { width: 3rem; height: 3rem; }
+  .product-grid { gap: .55rem; }
+  .pc-buy .solid svg { flex: none; }
+}
+
+/* Motion is opt-in. */
+@keyframes drift { to { transform: translate(5%, -4%) scale(1.08); } }
+@keyframes float-icon { to { transform: translate(-14px, -25px) rotate(16deg); } }
+@keyframes glint { 50% { opacity: .55; transform: rotate(12deg) scale(.88); } }
+@keyframes bounce-icon { 45% { transform: translateY(-3px) scale(1.18); } }
+@keyframes shake-bag { 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .aurora::before { animation: drift 23s ease-in-out infinite alternate; }
+  .aurora > svg { animation: float-icon 27s ease-in-out infinite alternate; }
+  .hero-flight, .store-title .lucide-sparkles { animation: glint 6s ease-in-out infinite; }
+  .site-header nav :is(a,summary):hover > svg:first-child,
+  .actions a:hover > svg, [aria-pressed="true"] .lucide-heart { animation: bounce-icon .26s ease; }
+  .cart-icon .cart-added { animation: shake-bag .28s ease-in-out; }
+  .store-title { animation: appear .24s ease-out; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .product-card:hover .product-photo img, .brand-grid a:hover { transform: none; }
+}
+@media (forced-colors: active) {
+  .home-hero-copy em { -webkit-text-fill-color: currentColor; }
+}

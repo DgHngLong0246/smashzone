@@ -16,6 +16,7 @@ export function CartProvider({ children }) {
   const [guest, setGuest] = useState(guestLines)
   const [remote, setRemote] = useState(null)
   const [revision, setRevision] = useState(0)
+  const [added, setAdded] = useState(0)
   const [pending, setPending] = useState(false)
   const activeMutation = useRef(false)
   const synchronization = useRef(null)
@@ -106,6 +107,7 @@ export function CartProvider({ children }) {
         commitGuest(changeGuest(existing, product, variantId, (old?.quantity ?? 0) + quantity))
       }
     })
+    setAdded(value => value + 1)
     notify('Đã thêm vào giỏ hàng.')
   }
 
@@ -129,7 +131,7 @@ export function CartProvider({ children }) {
     })
   }
 
-  return <CartContext.Provider value={{ ...cart, excluded, setIncluded, add, change, checkout, loading, pending, error, refresh }}>{children}</CartContext.Provider>
+  return <CartContext.Provider value={{ ...cart, added, excluded, setIncluded, add, change, checkout, loading, pending, error, refresh }}>{children}</CartContext.Provider>
 }
 
 export const useCart = () => useContext(CartContext)
