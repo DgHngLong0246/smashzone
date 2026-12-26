@@ -201,7 +201,7 @@ export default function StoreLayout() {
             </>}
             <Link to="/cart" className="cart-icon" aria-label={`Giỏ hàng, ${count} sản phẩm`}>
               <ShoppingBag className={added ? 'cart-added' : undefined} key={added} size={21} aria-hidden="true" />
-              {count > 0 && <span>{count}</span>}
+              {count > 0 && <span key={added}>{count}</span>}
             </Link>
           </div>
         </div>

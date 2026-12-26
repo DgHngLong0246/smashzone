@@ -125,6 +125,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const result = await seedCatalog()
     console.log(result)
+    const { fillCatalog } = await import('./fill-catalog.js')
+    await fillCatalog({ apply: true, seed: true })
   } catch (error) {
     console.error('Nhập danh mục thất bại:', error.code || error.name, error.meta?.error ?? error.message)
     process.exitCode = 1

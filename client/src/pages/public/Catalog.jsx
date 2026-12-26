@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Empty, Loading, NotFound, Page, Pagination, RequestError, Resource } from '../../components/common/UI.jsx'
 import { ProductGrid, ProductImage } from '../../components/products/ProductCard.jsx'
@@ -50,6 +51,8 @@ function ProductListing({ slug }) {
     ...prices.flatMap(value => priceRanges[value] ? [['Mức giá', priceRanges[value].label]] : []),
     ...(filters.min || filters.max ? [['Mức giá', [filters.min, filters.max].filter(Boolean).map(money).join(' – ')]] : []),
     ...(filters.stock ? [['Tồn kho', filters.stock === 'available' ? 'Còn hàng' : 'Hết hàng']] : []),
+    ...(filters.promo === 'true' ? [['Ưu đãi', 'Đang khuyến mãi']] : []),
+    ...(filters.bundle === 'true' ? [['Loại sản phẩm', 'Combo']] : []),
     ...[...attributes].map(([key, value]) => [categoryFields[selectedCategory?.slug]?.[key]?.[0] ?? 'Thông số', value]),
   ]
   if (taxonomy.loading) return <Loading />
@@ -124,7 +127,9 @@ function ProductListing({ slug }) {
           key={type ?? 'all'} to={{ search: next.toString() }}>{type ?? 'Tất cả'}</Link>
       })}
     </nav>}
-    <button type="button" className="outline show-filters" onClick={() => drawer.current.showModal()}>Bộ lọc và sắp xếp</button>
+    <button type="button" className="outline show-filters" aria-haspopup="dialog" onClick={() => drawer.current.showModal()}>
+      <SlidersHorizontal size={17} aria-hidden="true" /> Bộ lọc và sắp xếp
+    </button>
     <dialog className="filter-drawer" aria-label="Bộ lọc sản phẩm" ref={drawer}>
       <button type="button" className="outline" onClick={() => drawer.current.close()}>Đóng bộ lọc</button>
       {controls}
@@ -143,11 +148,15 @@ function ProductListing({ slug }) {
             onClick={() => setCompared(current => current.filter(product => product.id !== item.id))}>Bỏ {item.name}</button>)}</div>
           <button type="button" className="solid" disabled={compared.length < 2} onClick={() => comparison.current.showModal()}>So sánh vợt ({compared.length}/3)</button>
         </div>}
-        {items.length ? <ProductGrid items={items} renderExtra={slug === 'vot-cau-long' ? item => {
+        {items.length ? <ProductGrid items={items} comparisonFor={slug === 'vot-cau-long' ? item => {
           if (item.isBundle) return null
           const checked = compared.some(product => item.id === product.id)
-          return <label className="compare-choice"><input type="checkbox" checked={checked} disabled={!checked && compared.length >= 3}
-            onChange={event => setCompared(current => event.target.checked ? [...current, item] : current.filter(product => product.id !== item.id))} /> So sánh <span className="sr-only">{item.name}</span></label>
+          return {
+            checked, disabled: !checked && compared.length >= 3,
+            toggle: () => setCompared(current => checked
+              ? current.filter(product => product.id !== item.id)
+              : current.length < 3 ? [...current, item] : current),
+          }
         } : undefined} /> : <Empty title="Không tìm thấy sản phẩm">
           <p>Thử đổi từ khóa, mở rộng mức giá hoặc bớt bộ lọc.</p>
           <div className="button-row">

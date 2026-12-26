@@ -12,6 +12,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:status": "node --env-file-if-exists=.env prisma/migrate.js status",
     "db:seed": "node --env-file-if-exists=.env prisma/seed.js",
+    "db:catalog:fill": "node --env-file-if-exists=.env prisma/fill-catalog.js",
+    "db:catalog:specs": "node --env-file-if-exists=.env prisma/catalog-specs.js",
     "db:admin": "node --env-file-if-exists=.env prisma/create-admin.js",
     "images:prune": "node --env-file-if-exists=.env prisma/prune-images.js"
   },
