@@ -1,0 +1,115 @@
+.recovery {
+  display: grid;
+  place-items: center;
+  min-height: 75vh;
+  padding-block: clamp(24px, 5vh, 64px);
+  color: var(--color-text);
+}
+.recovery-card {
+  width: min(490px, 100%);
+  min-width: 0;
+  padding: clamp(16px, 4vw, 34px);
+  text-align: center;
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb,var(--color-accent) 16%,var(--color-surface));
+  background: linear-gradient(125deg,#a78bfa17,transparent 36%,#2dd4bf0d),var(--glass);
+  box-shadow: 0 20px 70px #41248021, inset 0 1px #ffffff30;
+  backdrop-filter: blur(16px);
+}
+.recovery .brand { justify-content: center; }
+.recovery ol {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  list-style: none;
+  padding: 0;
+  margin: 24px -8px;
+}
+.recovery li {
+  position: relative;
+  font-size: clamp(11px, 2.4vw, 13px);
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+.recovery li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 14px;
+  left: calc(50% + 18px);
+  width: calc(100% - 36px);
+  height: 2px;
+  background: var(--color-border);
+}
+.recovery li.passed::after { background: var(--teal); }
+.recovery li b {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  margin: 0 auto 6px;
+  background: var(--color-muted);
+  border: 1px solid var(--color-border);
+}
+.recovery li[aria-current], .recovery form :is(a,button) { color: var(--color-accent); }
+.recovery li[aria-current] b { color: white; background: #7134cf; box-shadow: 0 0 0 4px #9464fe29; }
+.recovery .passed { color: var(--teal); }
+.recovery .passed b { background: #10b98122; border-color: #10b98155; }
+.recovery form { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.recovery form :is(a,button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.recovery form .solid {
+  color: white;
+  background: linear-gradient(115deg,#6532d9,#b22080);
+  border: none;
+  border-radius: 14px;
+  min-height: 48px;
+  margin-top: 8px;
+  box-shadow: 0 8px 22px #7c3aed30;
+}
+.recovery form .solid:hover { filter: brightness(1.08); }
+.recovery button:disabled { opacity: .68; cursor: not-allowed; }
+.recovery-symbol {
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  background: linear-gradient(130deg,#a78bfa44,#60a5fa29);
+  color: var(--color-accent);
+  width: 66px;
+  height: 66px;
+  border-radius: 22px;
+}
+.recovery-symbol svg:first-child { position: absolute; left: 80%; bottom: 64%; width: 32px; color: var(--teal); }
+.recovery h1 { font-weight: 750; margin: 4px 0; font-size: clamp(22px, 5vw, 28px); line-height: 1.25; }
+.recovery p, .recovery small, .strength { color: var(--color-text-muted); line-height: 1.55; }
+.recovery p { margin: 0 auto 10px; max-width: 36ch; overflow-wrap: anywhere; font-size: 15px; }
+.recovery .field { text-align: left; display: grid; gap: 6px; }
+.recovery input { width: 100%; min-width: 0; min-height: 48px; font-size: 16px; border-radius: 12px; }
+.recovery input:focus { outline: 2px solid var(--color-accent); box-shadow: 0 0 0 5px #a78bfa36; }
+.recovery .form-error { color: var(--color-danger); margin: 0; }
+.recovery input[aria-invalid=true] { border-color: var(--color-danger); }
+.otp-cells { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: clamp(5px,1.4vw,10px); }
+.otp-cells input {
+  background: var(--color-muted);
+  color: var(--color-text);
+  border: 1.5px solid color-mix(in srgb,var(--color-text-muted) 60%,var(--color-border));
+  padding: 0; text-align: center; font-size: 22px; font-weight: bold; height: clamp(48px,10vw,60px); }
+.secret-field { position: relative; }
+.secret-field input { padding-right: 46px; }
+.secret-field button { position: absolute; bottom: 3px; right: 3px; width: 42px; }
+.strength { display: grid; gap: 2px; font-size: 13px; }
+.strength :is(span,div) { display: flex; align-items: center; gap: 6px; }
+.strength meter { flex: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .recovery form, .recovery .passed b, .recovery-symbol.passed { animation: recovery-enter 260ms ease-out; }
+  .recovery-spin { animation: recovery-turn .85s linear infinite; }
+}
+@keyframes recovery-enter { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes recovery-turn { to { transform: rotate(360deg); } }

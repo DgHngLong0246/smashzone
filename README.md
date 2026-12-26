@@ -185,7 +185,7 @@ Các route nằm trong `server/src/routes/`. `server/src/validators/` kiểm tra
 
 ### Chạy và kiểm thử Phase 4
 
-Cập nhật `server/.env` dựa trên mẫu. Cần `DATABASE_URL` và `JWT_SECRET` ngẫu nhiên dài ít nhất 32 byte. SMTP và Cloudinary chỉ cần cho tính năng tương ứng. Với SMTP, đặt `PASSWORD_RESET_URL` trỏ tới trang đặt lại mật khẩu của frontend khi tích hợp. Với frontend và API chạy trên hai site khác nhau qua HTTPS, đặt `COOKIE_CROSS_SITE=true` và khai báo origin frontend chính xác trong `CLIENT_URL`. Trình duyệt có thể chặn cookie bên thứ ba, nên triển khai cùng site hoặc qua proxy cùng origin khi khả thi.
+Cập nhật `server/.env` dựa trên mẫu. Cần `DATABASE_URL` và `JWT_SECRET` ngẫu nhiên dài ít nhất 32 byte. Cấu hình email khôi phục theo mục bên dưới. Cloudinary chỉ cần cho tính năng tải ảnh. Với frontend và API chạy trên hai site khác nhau qua HTTPS, đặt `COOKIE_CROSS_SITE=true` và khai báo origin frontend chính xác trong `CLIENT_URL`. Trình duyệt có thể chặn cookie bên thứ ba, nên triển khai cùng site hoặc qua proxy cùng origin khi khả thi.
 
 ```powershell
 npm install
@@ -216,7 +216,7 @@ npm run dev
 3. Đăng xuất, chọn sản phẩm và thêm vào giỏ. Sau khi đăng nhập hoặc đăng ký, giỏ khách được đồng bộ vào giỏ tài khoản. Migration Phase 5 lưu mã đồng bộ để một lần gửi lại cùng giỏ khách không cộng số lượng hai lần.
 4. Đặt đơn COD bằng thông tin mẫu trên database thử nghiệm, kiểm tra trạng thái trong **Tài khoản → Đơn hàng**, rồi vào quản trị để cập nhật đơn.
 
-Nếu SMTP đã cấu hình, đặt `PASSWORD_RESET_URL` trỏ tới `/reset-password` trên origin frontend. Upload ảnh qua file dùng cấu hình Cloudinary. Có thể nhập URL ảnh HTTPS trực tiếp khi chỉnh sửa sản phẩm.
+Kiểm tra khôi phục bằng mã tại `/forgot-password`. Upload ảnh qua file dùng cấu hình Cloudinary. Có thể nhập URL ảnh HTTPS trực tiếp khi chỉnh sửa sản phẩm.
 
 ## Phase 6 – Kiểm thử và triển khai
 
@@ -230,7 +230,7 @@ Trong **Quản trị → Đơn hàng**, admin có thể bấm **Xác nhận đơ
 
 Tạo **Blueprint** từ repo ở thư mục gốc. `render.yaml` khai báo dịch vụ Node.js, sinh Prisma Client, kiểm tra lịch sử migration và readiness. Cung cấp `DATABASE_URL` của Neon và `CLIENT_URL` là origin HTTPS chính thức của Vercel. Render tự tạo `JWT_SECRET`. Áp dụng migration đang chờ trên database đích bằng `npm run db:migrate -w server` trước khi triển khai bản thay đổi schema. Lệnh seed thay danh mục hiện có và được dùng để nạp mẫu ở môi trường phát triển hoặc kiểm thử.
 
-Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Kiểm tra `/api/health` và `/api/products?limit=1` trên origin đó. Cloudinary và SMTP là các cấu hình tùy chọn trên Render. Với SMTP, đặt `PASSWORD_RESET_URL` bằng URL HTTPS của trang `/reset-password` trên Vercel.
+Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Kiểm tra `/api/health` và `/api/products?limit=1` trên origin đó. Cấu hình email trên Render theo hướng dẫn khôi phục bên dưới.
 
 ### Vercel
 
@@ -242,7 +242,7 @@ Chạy kiểm tra sau khi cả hai dịch vụ báo deploy thành công:
 npm run smoke -- https://ten-cua-hang.vercel.app
 ```
 
-Lệnh kiểm tra tải trực tiếp route SPA, asset JavaScript, API qua proxy, danh mục và phiên khách. Trên môi trường thử nghiệm, đăng nhập admin, tạo một sản phẩm, đặt đơn COD bằng tài khoản khách, xác nhận đơn ở trang quản trị rồi kiểm tra trạng thái và tồn kho sau khi tải lại. Dùng SMTP và Cloudinary đã cấu hình để kiểm tra gửi email và tải ảnh nếu bật hai tính năng này.
+Lệnh kiểm tra tải trực tiếp route SPA, asset JavaScript, API qua proxy, danh mục và phiên khách. Trên môi trường thử nghiệm, đăng nhập admin, tạo một sản phẩm, đặt đơn COD bằng tài khoản khách, xác nhận đơn ở trang quản trị rồi kiểm tra trạng thái và tồn kho sau khi tải lại. Dùng dịch vụ email và Cloudinary đã cấu hình để kiểm tra gửi email và tải ảnh nếu bật hai tính năng này.
 
 Tài liệu nền tảng [Vercel](https://vercel.com/docs/routing/rewrites) và [Render](https://render.com/docs/blueprint-spec).
 
@@ -264,3 +264,11 @@ Sau khi đặt đơn, khách thấy mã QR, số tiền và mã đơn dùng làm
 ## Tối ưu hiệu năng và giao diện
 
 Xem [kiểm toán](PERFORMANCE_AUDIT.md), [kết quả build](PERFORMANCE_REPORT.md), [thay đổi giao diện](UI_UX_CHANGELOG.md), [báo cáo thử tải](LOAD_TEST_REPORT.md) và [hướng dẫn mở rộng](SCALING_GUIDE.md). Các script k6 dùng biến tiến trình STAGING_URL, ALLOW_STAGING_LOAD và PRODUCT_SLUG của môi trường staging được phép.
+
+## Khôi phục mật khẩu bằng email
+
+- Trước khi triển khai, kiểm tra các migration đang chờ bằng `npm run db:status -w server`. Sau khi rà soát, chạy `npm run db:migrate -w server` trên đúng database rồi chạy `npm run db:generate -w server`. Migration 20261226000100_password_otp bổ sung attempts và sentAt vào PasswordResetToken. Không dùng reset. Bản dựng Render chỉ kiểm tra trạng thái migration.
+- Render Free chặn các cổng SMTP thông dụng. Trong Environment của API, đặt `RESEND_API_KEY` và `SMTP_FROM` là địa chỉ gửi thuộc tên miền đã xác minh trên Resend. API HTTPS được ưu tiên khi có khóa. Giữ `JWT_SECRET` ổn định, ít nhất 32 byte và đặt `CLIENT_URL=https://smashzone-zeta.vercel.app` theo origin thực tế. Lưu và triển khai lại.
+- Local hoặc máy chủ hỗ trợ SMTP có thể để trống RESEND_API_KEY và dùng Gmail với `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, SMTP_USER và SMTP_FROM là địa chỉ Gmail, SMTP_PASSWORD là mật khẩu ứng dụng. Không cần PASSWORD_RESET_URL.
+- Vercel dùng proxy trong vercel.json, giữ VITE_API_URL trống hoặc /api, COOKIE_CROSS_SITE=false trên Render. Không đặt khóa email trong frontend.
+- Thử bằng tài khoản kiểm thử có hộp thư truy cập được. HTTP 202 chỉ xác nhận tiếp nhận yêu cầu. Kiểm tra hộp thư, thư rác và trạng thái giao thư ở nhà cung cấp. Mã có hiệu lực 5 phút, được thử sai tối đa 5 lần. Gửi lại sau 60 giây. Sau khi xác minh, hoàn thành đổi mật khẩu trong 5 phút trên cùng trang. Kiểm tra thư thông báo và đăng nhập lại.

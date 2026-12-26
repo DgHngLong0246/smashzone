@@ -1,21 +1,20 @@
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import bcrypt from 'bcrypt'
-import { createHash, randomBytes } from 'node:crypto'
 import { authenticate } from '../middleware/auth.js'
 import { prisma } from '../config/prisma.js'
 import { clearSessionCookie, cookieName, readSession, requireSecret, startSession, userSelect } from '../services/sessions.js'
-import { resetMailer } from '../services/email.js'
+import { hashToken, issueCode, verifyCode } from '../services/passwordRecovery.js'
+import { notifyPasswordChange } from '../services/email.js'
 import { HttpError, ok } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
-import { credentials, forget, passwordChange, profile, registration, reset } from '../validators/auth.js'
+import { credentials, forget, passwordChange, profile, registration, reset, verifyOtp } from '../validators/auth.js'
 
 const router = Router()
 const sensitive = rateLimit({
   windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, message: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau.' },
 })
-const hashToken = token => createHash('sha256').update(token).digest('hex')
 let dummyHash
 
 router.post('/register', sensitive, async (req, res) => {
@@ -69,46 +68,54 @@ router.patch('/change-password', authenticate, sensitive, async (req, res) => {
   return ok(res, null)
 })
 
-router.post('/forgot-password', sensitive, async (req, res) => {
-  const { email } = forget.parse(req.body)
-  const sendReset = resetMailer()
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, isActive: true } })
-  if (user?.isActive) {
-    const token = randomBytes(32).toString('hex')
-    const tokenHash = hashToken(token)
-    await serializable(async tx => {
-      await tx.passwordResetToken.deleteMany({ where: { userId: user.id } })
-      await tx.passwordResetToken.create({
-        data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 30 * 60_000) },
-      })
-    })
-    // Return the same response regardless of account existence or SMTP delivery.
-    void sendReset(email, token).catch(async error => {
-      console.error('Password reset email failed:', error.code || error.name)
-      await prisma.passwordResetToken.deleteMany({ where: { tokenHash } }).catch(() => {})
-    })
-  }
-  return ok(res, { message: 'Nếu tài khoản hợp lệ, hướng dẫn sẽ được gửi qua email.' }, 202)
+const sendLimit = rateLimit({
+  windowMs: 900_000, limit: 12, legacyHeaders: false,
+  message: { success: false, message: 'Bạn đã yêu cầu quá nhiều mã. Vui lòng thử lại sau.' },
+})
+const cooldown = rateLimit({
+  windowMs: 60_000, limit: 1, legacyHeaders: false, keyGenerator: req => hashToken(req.body.email),
+  message: { success: false, message: 'Vui lòng chờ 60 giây giữa hai lần gửi mã.' },
+})
+const verifyLimit = rateLimit({
+  windowMs: 900_000, limit: 30, legacyHeaders: false,
+  message: { success: false, message: 'Quá nhiều lần xác minh. Vui lòng thử lại sau.' },
+})
+
+router.post(['/forgot-password', '/resend-otp'], sendLimit, (req, res, next) => {
+  req.body = forget.parse(req.body)
+  next()
+}, cooldown, async (req, res) => {
+  await issueCode(req.body.email)
+  return ok(res, { message: 'Nếu tài khoản hợp lệ, hãy kiểm tra hộp thư và thư rác để nhận mã.' }, 202)
+})
+
+router.post('/verify-otp', verifyLimit, async (req, res) => {
+  const { email, otp } = verifyOtp.parse(req.body)
+  const token = await verifyCode(email, otp)
+  if (!token) throw new HttpError(400, 'Mã sai, hết hạn hoặc đã vượt quá 5 lần thử. Hãy kiểm tra hoặc yêu cầu mã mới.')
+  res.set('Cache-Control', 'no-store')
+  return ok(res, { token })
 })
 
 router.post('/reset-password', sensitive, async (req, res) => {
   const { token, newPassword } = reset.parse(req.body)
   const tokenHash = hashToken(token)
-  const where = { tokenHash, usedAt: null, user: { isActive: true } }
+  const where = { tokenHash, attempts: null, usedAt: null, user: { isActive: true } }
   const tokenRow = await prisma.passwordResetToken.findFirst({
-    where: { ...where, expiresAt: { gt: new Date() } }, select: { userId: true },
+    where: { ...where, expiresAt: { gt: new Date() } }, select: { userId: true, user: { select: { email: true } } },
   })
-  if (!tokenRow) throw new HttpError(400, 'Liên kết không hợp lệ hoặc đã hết hạn.')
+  if (!tokenRow) throw new HttpError(400, 'Phiên xác thực không hợp lệ hoặc đã hết hạn. Hãy yêu cầu mã mới.')
   const passwordHash = await bcrypt.hash(newPassword, 12)
   await serializable(async tx => {
     const result = await tx.passwordResetToken.updateMany({
       where: { ...where, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() },
     })
-    if (!result.count) throw new HttpError(400, 'Liên kết không hợp lệ hoặc đã hết hạn.')
+    if (!result.count) throw new HttpError(400, 'Phiên xác thực không hợp lệ hoặc đã hết hạn. Hãy yêu cầu mã mới.')
     await tx.user.update({ where: { id: tokenRow.userId, isActive: true }, data: { passwordHash } })
     await tx.passwordResetToken.deleteMany({ where: { userId: tokenRow.userId } })
     await tx.session.deleteMany({ where: { userId: tokenRow.userId } })
   })
+  void notifyPasswordChange(tokenRow.user.email)
   clearSessionCookie(res)
   return ok(res, null)
 })
