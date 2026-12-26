@@ -3,9 +3,9 @@ const { DEMO_DATABASE_URL, NODE_ENV, DATABASE_URL, DIRECT_DATABASE_URL } = proce
 if (!DEMO_DATABASE_URL || NODE_ENV === 'production') throw Error('Cần tạo server/.env.demo cho môi trường cục bộ.')
 const url = new URL(DEMO_DATABASE_URL)
 if (!['postgres:', 'postgresql:'].includes(url.protocol) || !['127.0.0.1','localhost'].includes(url.hostname)
-  || url.pathname !== '/smashzone_demo' || url.search !== '?schema=smashzone_demo'
+  || url.pathname !== '/smashzone_demo' || !['?schema=smashzone_demo','?schema=smashzone_demo_small'].includes(url.search)
   || [DATABASE_URL, DIRECT_DATABASE_URL].some(value => value && new URL(value).pathname === url.pathname)) {
-  throw Error('Chỉ dùng PostgreSQL cục bộ với database và schema riêng có tên smashzone_demo.')
+  throw Error('Chỉ dùng PostgreSQL cục bộ với database smashzone_demo và schema demo riêng.')
 }
 process.env.DATABASE_URL = url.href
 process.env.DIRECT_DATABASE_URL = url.href

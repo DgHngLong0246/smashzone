@@ -1,4 +1,5 @@
 import './demo-env.js'
+import { monthlyOrders, orderCount, customerCount } from './demo-plan.js'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { randomBytes } from 'node:crypto'
@@ -13,8 +14,6 @@ const day = 86400000
 const offset = 7 * 3600000
 const today = Math.floor((Date.now() + offset) / day) * day - offset
 const local = new Date(today + offset)
-const start = Date.UTC(local.getUTCFullYear(), local.getUTCMonth() - 11, 1) - offset
-const count = 1000
 let state = 783105
 function random() {
   state = (Math.imul(state, 1664525) + 1013904223) >>> 0
@@ -37,14 +36,11 @@ function weighted(list, weight) {
   return list.find((_,i) => (r -= weights[i]) < 0) ?? list.at(-1)
 }
 
-const ranges = [[25,120],[30,150],[50,200],[20,100],[100,500],[80,300],[50,400],[50,400]]
 function inventory(products) {
   const variants = []
   for (const [index,p] of shuffle([...products]).entries()) {
     const group = p.category.sortOrder
-    const [lo,hi] = /^Quần|^Váy/.test(p.name) ? [40,150] : /^Balo/.test(p.name) ? [20,80] : ranges[group]
-    const ratio = Number(p.price) / Math.max(...products.filter(q => q.categoryId === p.categoryId).map(q => Number(q.price)))
-    p.stock = index < 4 ? 0 : index < 11 ? int(1,10) : lo + Math.round((hi-lo) * (.6*random()+.4*(1-ratio)))
+    p.stock = 7 + index % 2
     p.soldCount = 0
     p.variants = []
     if (![1,2].includes(group)) continue
@@ -61,23 +57,27 @@ function inventory(products) {
 }
 
 function calendar() {
-  const days = []
-  const lunar = new Intl.DateTimeFormat('en-US-u-ca-chinese', { timeZone: 'Asia/Ho_Chi_Minh', day: 'numeric', month: 'numeric' })
-  for (let date=start; date<=today; date+=day) {
-    const d = new Date(date+offset)
-    const m = d.getUTCMonth()+1
-    const peak = m >= 9 && d.getUTCDate() === m
-    const tet = /^1\/(1|2|3)$/.test(lunar.format(date))
-    const trend = [.74,.85,.81,.94,.88,1,.93,1.08,1.17,1.1,1.24,1.31][(m-local.getUTCMonth()+10)%12]
-    const weight = trend * ([0,6].includes(d.getUTCDay()) ? 1.45 : 1) * (peak || tet ? 4 : 1)
-    days.push({date,weight})
-  }
-  return days
+  const monthStart = i => Date.UTC(local.getUTCFullYear(),local.getUTCMonth()-11+i,1)-offset
+  const now = Date.now()
+  return monthlyOrders.flatMap((n,m) => {
+    const first = monthStart(m)
+    const last = Math.min(monthStart(m+1)-1,now)
+    const stride = (last-first)/n
+    return Array.from({length:n}, (_,i) => {
+      const recent = m===11 && i>=n-3
+      const type = recent ? ['SHIPPING','CONFIRMED','PENDING'][i-n+3]
+        : i===2 && m%2===0 ? 'CANCELLED' : i===4 && m%4===1 ? 'REFUND' : 'DELIVERED'
+      const created = first + Math.floor((i+.1+.65*random())*stride)
+      const duration = type==='PENDING' ? 0 : recent ? 3600000 : int(1,3)*day
+      const time = m===11 && i===n-4 ? now : Math.min(last,created+duration)
+      return { type, createdAt:new Date(created), time }
+    })
+  })
 }
 
 const locations = ['Hà Nội','TP. Hồ Chí Minh','Đà Nẵng','Hải Phòng','Cần Thơ','Huế','Nghệ An','Đồng Nai','Khánh Hòa','Quảng Ninh']
 function customers(passwordHash) {
-  return Array.from({length:280}, (_,i) => ({
+  return Array.from({length:customerCount}, (_,i) => ({
     id: 'demo-user-' + i, email: 'shopper' + i + '@example.test', passwordHash,
     name: [pick('Nguyễn Trần Lê Phạm Hoàng Bùi Đặng Đỗ Phan Võ Vũ Cao'.split(' ')),
       pick('Minh Hải Thu Ngọc Quang Khánh Thanh Gia Bảo'.split(' ')),
@@ -88,23 +88,14 @@ function customers(passwordHash) {
 
 function generate(products, users) {
   const orders = [], items = [], payments = [], snapshots = []
-  const days = calendar()
-  const statuses = shuffle(['DELIVERED','SHIPPING','CONFIRMED','PENDING','CANCELLED','REFUND']
-    .flatMap((status,i) => Array([750,80,60,50,40,20][i]).fill(status)))
-  let coupons = 0, delivered = 0
-  for (const [index,type] of statuses.entries()) {
+  let coupons = 0
+  for (const [index,{type,createdAt,time}] of calendar().entries()) {
     const id = 'DEMO-SZ-' + String(index+1).padStart(4,'0')
     const user = users[index] ?? users[Math.floor(random() ** 1.8 * users.length)]
     const refund = type === 'REFUND'
     const status = refund ? 'DELIVERED' : type
     const done = status === 'DELIVERED'
     const cancelled = status === 'CANCELLED'
-    const open = !done && !cancelled
-    const base = open ? today - int(0,status === 'SHIPPING' ? 12 : 6)*day :
-      !refund && done && delivered++ < 4 ? today - (delivered > 2 ? day : 0) : weighted(days,d => d.weight).date
-    const time = base + Math.floor(random()*Math.min(day-1, Date.now()-base))
-    const age = done ? int(1,4)*day : status === 'PENDING' ? 0 : int(1,6)*3600000
-    const createdAt = new Date(Math.max(start,time-age))
     if (createdAt < user.createdAt) user.createdAt = new Date(createdAt.valueOf()-int(0,15)*day)
     const confirmedAt = new Date(Math.min(time,createdAt.valueOf()+3600000))
     const deliveredAt = done ? new Date(time) : null
@@ -156,9 +147,9 @@ async function seed() {
   }
   execFileSync(process.execPath,[fileURLToPath(import.meta.resolve('prisma/build/index.js')),'migrate','deploy'],{stdio:'inherit'})
   const [{db,schema}] = await prisma.$queryRaw`SELECT current_database() AS db, current_schema() AS schema`
-  if (db !== 'smashzone_demo' || schema !== db) throw Error('Sai database demo.')
+  if (db !== 'smashzone_demo' || schema !== new URL(process.env.DEMO_DATABASE_URL).searchParams.get('schema')) throw Error('Sai database demo.')
   const existing = await prisma.order.count({where:{orderCode:{startsWith:'DEMO-SZ-'}}})
-  if (existing === count) return console.log('Đã có 1.000 đơn demo, giữ nguyên dữ liệu.')
+  if (existing === orderCount) return console.log('Giữ nguyên số đơn demo hiện có:', existing)
   // Migrations prepopulate the category table even on a fresh database.
   if (await prisma.user.count() || await prisma.order.count() || await prisma.product.count() || await prisma.brand.count() || await prisma.coupon.count()) {
     throw Error('Chỉ khởi tạo trên database demo trống.')

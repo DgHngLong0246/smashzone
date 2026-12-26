@@ -1,4 +1,5 @@
 import './demo-env.js'
+import { customerCount, orderCount } from './demo-plan.js'
 import { writeFile } from 'node:fs/promises'
 import { prisma } from '../src/config/prisma.js'
 
@@ -21,7 +22,7 @@ try {
       paymentMethod:true, subtotal:true, discount:true, totalAmount:true,
       items:{select:{productId:true,quantity:true,subtotal:true},orderBy:{id:'asc'}} },
   })
-  if (orders.length!==1000 || customers.length!==280) throw Error('Không đúng bộ dữ liệu demo.')
+  if (orders.length!==orderCount || customers.length!==customerCount) throw Error('Không đúng bộ dữ liệu demo.')
   const productIds = new Map(products.map((p,i)=>[p.id,i]))
   const userIds = new Map(customers.map((u,i)=>[u.id,i+1]))
   const snapshot = {
