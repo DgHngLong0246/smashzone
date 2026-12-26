@@ -9,7 +9,7 @@ import { OrderTable } from '../user/Orders.jsx'
 export default function Dashboard() {
   const [period, setPeriod] = useState(() => range('annual'))
   const request = useResource('/admin/dashboard', period)
-  return <Page title="Tổng quan cửa hàng">
+  return <Page title="Tổng quan cửa hàng" actions={<Link className="outline" to="/demo">Xem bản demo</Link>}>
     <ReportFilters period={period} setPeriod={setPeriod}/>
     <Resource request={request}>{data => {
     return <>

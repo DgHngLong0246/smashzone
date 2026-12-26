@@ -22,6 +22,7 @@ const Profile = lazy(() => import('./pages/user/Account.jsx').then(module => ({ 
 const Settings = lazy(() => import('./pages/user/Account.jsx').then(module => ({ default: module.Settings })))
 const MyOrders = lazy(() => import('./pages/user/Orders.jsx').then(module => ({ default: module.MyOrders })))
 const OrderDetail = lazy(() => import('./pages/user/Orders.jsx').then(module => ({ default: module.OrderDetail })))
+const Demo = lazy(() => import('./pages/demo/Demo.jsx'))
 const Dashboard = lazy(() => import('./pages/admin/Dashboard.jsx'))
 const ManageProducts = lazy(() => import('./pages/admin/ManageProducts.jsx'))
 const ProductEditor = lazy(() => import('./pages/admin/ProductEditor.jsx'))
@@ -52,6 +53,7 @@ export default function App() {
         <Routes>
           <Route element={<StoreLayout />}>
             <Route index element={<Home />} />
+            <Route path="demo" element={<Demo />} />
             <Route path="products" element={<Catalog />} />
             <Route path="products/all" element={<Catalog />} />
             <Route path="products/category/:slug" element={<Catalog />} />

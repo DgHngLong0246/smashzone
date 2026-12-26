@@ -7,8 +7,8 @@ const day = 86400000
 const iso = date => new Date(date).toISOString().slice(0,10)
 const integer = new Intl.NumberFormat('vi-VN')
 const amounts = n => money(Math.round(n))
-export function range(key) {
-  const now = new Date(Date.now()+7*3600000)
+export function range(key, asOf) {
+  const now = new Date(asOf || Date.now()+7*3600000)
   const to = iso(now)
   const dates = { month: to.slice(0,7)+'-01', year: to.slice(0,4)+'-01-01',
     annual: iso(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-11,1)) }
@@ -16,21 +16,21 @@ export function range(key) {
 }
 
 const options = [[1,'Hôm nay'],[7,'7 ngày qua'],[30,'30 ngày qua'],['month','Tháng này'],['year','Năm nay'],['annual','12 tháng gần nhất']]
-export function ReportFilters({ period, setPeriod }) {
+export function ReportFilters({ period, setPeriod, asOf }) {
   const [active, setActive] = useState('annual')
   return <div className="report-filters panel">
     <div className="report-presets">{options.map(([key,name]) =>
       <button key={key} type="button" aria-pressed={active === key}
-        onClick={() => {setPeriod(range(key)); setActive(key)}}>{name}</button>)}</div>
+        onClick={() => {setPeriod(range(key, asOf)); setActive(key)}}>{name}</button>)}</div>
     <form key={JSON.stringify(period)} onSubmit={event => {
       event.preventDefault()
       setPeriod(Object.fromEntries(new FormData(event.currentTarget)))
       setActive('custom')
     }}>
-      <label className="field">Từ ngày<input type="date" required name="from" defaultValue={period.from}/></label>
-      <label className="field">Đến ngày<input type="date" required name="to" defaultValue={period.to}/></label>
+      <label className="field">Từ ngày<input type="date" max={asOf} required name="from" defaultValue={period.from}/></label>
+      <label className="field">Đến ngày<input type="date" max={asOf} required name="to" defaultValue={period.to}/></label>
       <button className="solid"><CalendarDays size={17}/>Xem báo cáo</button>
-      <button type="button" className="outline" onClick={() => {setPeriod(range('annual')); setActive('annual')}}>Đặt lại</button>
+      <button type="button" className="outline" onClick={() => {setPeriod(range('annual', asOf)); setActive('annual')}}>Đặt lại</button>
     </form>
   </div>
 }
@@ -146,7 +146,7 @@ export function SalesReport({ data }) {
     {a.demo && <div className="sales-demo">Dữ liệu mô phỏng</div>}
     <Metrics data={data}/>
     <div className="sales-panels">
-      <History data={data}/><StatusChart data={data}/>
+      <History key={data.monthlyRevenue.map(row=>row.month).join()} data={data}/><StatusChart data={data}/>
       <Ranking title="Doanh thu theo danh mục" rows={a.categories}/>
       <Ranking title="Thương hiệu bán chạy" rows={a.brands} quantity/>
       <Ranking title="Sản phẩm có doanh thu cao nhất" rows={a.topProducts}/>
