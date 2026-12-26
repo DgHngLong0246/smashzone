@@ -1,3 +1,4 @@
+import { analytics } from '../services/analytics.js'
 import { Router } from 'express'
 import { Prisma } from '@prisma/client'
 import { z } from 'zod'
@@ -51,16 +52,17 @@ router.get('/dashboard', async (req, res) => {
   const { from, to } = orderFilters.parse(req.query)
   const until = to && new Date(to.valueOf() + 86_400_000)
   const now = new Date((to ?? new Date()).valueOf() + 7 * 3_600_000)
-  const first = from ? new Date(from.valueOf() + 7 * 3_600_000) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1))
+  const first = from ? new Date(from.valueOf() + 7 * 3_600_000) : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1))
   const monthCount = (now.getUTCFullYear() - first.getUTCFullYear()) * 12 + now.getUTCMonth() - first.getUTCMonth() + 1
   if (monthCount > 24) throw new HttpError(400, 'Chọn khoảng báo cáo tối đa 24 tháng.')
   const months = Array.from({ length: Math.max(0, monthCount) }, (_, index) =>
     new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + index, 1)).toISOString().slice(0, 7))
   const between = { gte: from, lt: until }
   const delivered = { status: 'DELIVERED', deliveredAt: between, paymentStatus: { not: 'REFUNDED' } }
-  const dateSql = Prisma.sql`${from ? Prisma.sql`AND o."deliveredAt" >= ${from}` : Prisma.empty}
-    ${until ? Prisma.sql`AND o."deliveredAt" < ${until}` : Prisma.empty}`
-  const [products, users, orderGroups, revenue, cod, online, transfers, low, recentOrders, monthRows, bestSellers] = await Promise.all([
+  const dateSql = Prisma.sql`${from ? Prisma.sql`AND o."deliveredAt" >= (${from} AT TIME ZONE 'UTC')` : Prisma.empty}
+    ${until ? Prisma.sql`AND o."deliveredAt" < (${until} AT TIME ZONE 'UTC')` : Prisma.empty}`
+  const [insights, products, users, orderGroups, revenue, cod, online, transfers, low, recentOrders, monthRows, bestSellers] = await Promise.all([
+    analytics(from, until),
     prisma.product.count({ where: { isActive: true, category: { isActive: true } } }),
     prisma.user.count({ where: { role: 'USER' } }),
     prisma.order.groupBy({ by: ['status', 'paymentMethod'], where: { createdAt: between }, _count: { _all: true } }),
@@ -76,7 +78,7 @@ router.get('/dashboard', async (req, res) => {
     }),
     prisma.$queryRaw`
       WITH inventory AS (
-        SELECT p.id, p.name,
+        SELECT p.id, p.name, p."isBundle",
           CASE WHEN p."isBundle" THEN COALESCE((
             SELECT MIN((CASE WHEN NOT component."isActive" OR NOT cc."isActive" THEN 0
               WHEN bp."variantId" IS NULL THEN component.stock
@@ -89,8 +91,12 @@ router.get('/dashboard', async (req, res) => {
         JOIN "Category" c ON c.id = p."categoryId"
         WHERE p."isActive" AND c."isActive" GROUP BY p.id
       )
-      SELECT *, COUNT(*) OVER ()::int AS total FROM inventory
-      WHERE stock <= 5 ORDER BY stock ASC, id ASC LIMIT 10
+      SELECT COUNT(*) FILTER (WHERE stock BETWEEN 1 AND 10)::int AS total,
+        COUNT(*) FILTER (WHERE stock = 0)::int AS empty,
+        COALESCE(SUM(stock) FILTER (WHERE NOT "isBundle"),0)::int AS units,
+        COALESCE((SELECT json_agg(list) FROM (
+          SELECT id,name,stock FROM inventory WHERE stock BETWEEN 1 AND 10 ORDER BY stock,id LIMIT 10
+        ) list),'[]') AS list FROM inventory
     `,
     prisma.order.findMany({
       where: { createdAt: between }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5,
@@ -99,13 +105,13 @@ router.get('/dashboard', async (req, res) => {
     prisma.$queryRaw`
       SELECT to_char(o."deliveredAt" + INTERVAL '7 hours', 'YYYY-MM') AS month, SUM(o."totalAmount") AS amount
       FROM "Order" o
-      WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND o."deliveredAt" >= ${new Date(first.valueOf() - 7 * 3_600_000)} ${dateSql}
+      WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND o."deliveredAt" >= (${new Date(first.valueOf() - 7 * 3_600_000)} AT TIME ZONE 'UTC') ${dateSql}
       GROUP BY 1
     `,
     prisma.$queryRaw`
       SELECT p.id, p.name, SUM(i.quantity)::int AS quantity
       FROM "OrderItem" i JOIN "Order" o ON o.id = i."orderId" JOIN "Product" p ON p.id = i."productId"
-      WHERE o.status = 'DELIVERED' ${dateSql}
+      WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' ${dateSql}
       GROUP BY p.id ORDER BY quantity DESC, p.id LIMIT 10
     `,
   ])
@@ -122,7 +128,9 @@ router.get('/dashboard', async (req, res) => {
     onlineOrders: count(row => row.paymentMethod === 'VNPAY'), transferCollected,
     transferOrders: count(row => row.paymentMethod === 'VIETQR'), bestSellers,
     lowStockCount: low[0]?.total ?? 0,
-    lowStock: low.map(({ total, ...row }) => row),
+    lowStock: low[0].list, stock: low[0].units, outOfStock: low[0].empty, insights,
+    statuses: Object.fromEntries(['PENDING','CONFIRMED','SHIPPING','DELIVERED','CANCELLED']
+      .map(status => [status, count(row => row.status === status)])),
     recentOrders,
     monthlyRevenue: months.map(month => ({ month, amount: income.get(month) ?? '0' })),
   })

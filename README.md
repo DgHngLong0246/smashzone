@@ -264,3 +264,29 @@ Sau khi đặt đơn, khách thấy mã QR, số tiền và mã đơn dùng làm
 ## Tối ưu hiệu năng và giao diện
 
 Xem [kiểm toán](PERFORMANCE_AUDIT.md), [kết quả build](PERFORMANCE_REPORT.md), [thay đổi giao diện](UI_UX_CHANGELOG.md), [báo cáo thử tải](LOAD_TEST_REPORT.md) và [hướng dẫn mở rộng](SCALING_GUIDE.md). Các script k6 dùng biến tiến trình STAGING_URL, ALLOW_STAGING_LOAD và PRODUCT_SLUG của môi trường staging được phép.
+
+## Dashboard và dữ liệu mô phỏng
+
+Dùng PostgreSQL **cục bộ**, tạo database trống tên `smashzone_demo` và cấp quyền tạo schema cùng tên cho tài khoản riêng. Dùng Node.js 22.12 trở lên. Tạo `server/.env.demo` (đã được Git bỏ qua) với các giá trị riêng của bản demo.
+
+```dotenv
+DEMO_DATABASE_URL=postgresql://USER:PASSWORD@127.0.0.1:5432/smashzone_demo?schema=smashzone_demo
+ADMIN_EMAIL=admin@example.test
+ADMIN_PASSWORD=
+JWT_SECRET=
+```
+
+Điền mật khẩu mới từ 12 ký tự, tối đa 72 byte, và JWT_SECRET ngẫu nhiên tối thiểu 32 byte. Không dùng thông tin thật, không khai báo biến thanh toán hoặc kết nối production. Chạy từ thư mục gốc.
+
+```sh
+npm ci
+npm run db:generate -w server
+npm run db:seed:demo
+npm run db:check:demo -w server
+npm run build
+npm run demo
+```
+
+Mở http://127.0.0.1:4180/admin và đăng nhập bằng tài khoản trong file demo. Frontend dùng đường dẫn API tương đối /api, hãy để trống VITE_API_URL khi build. Demo chỉ chạy trên loopback. Lệnh seed không nằm trong quy trình triển khai. Script áp dụng migration cho database demo, nhập danh mục từ repo, bổ sung ảnh cục bộ và tạo dữ liệu mẫu trong transaction. Nếu gặp lỗi sau khi nhập danh mục, dùng database demo trống khác trên một instance riêng. Chạy lại khi đã có đủ đơn mẫu sẽ giữ nguyên dữ liệu. Tài khoản mô phỏng có email example.test, đơn có tiền tố DEMO-SZ-, biến thể có SKU DEMO-. Tồn kho là số cuối kỳ sau giao dịch, tránh cộng cả tồn của biến thể và sản phẩm cha.
+
+Kiểm tra số liệu ngay sau khi tạo bằng db:check:demo. Lịch mô phỏng dùng bộ sinh cố định trong 12 tháng lịch đến ngày chạy, múi giờ Việt Nam. Đơn hoàn tiền mang trạng thái DELIVERED và thanh toán REFUNDED. Chỉ số số lượng bán trên Dashboard loại các đơn này, còn soldCount của danh mục đếm sản phẩm đã giao theo logic cửa hàng. Tổng doanh thu tuân theo cách tính của API quản trị. Giá trị theo danh mục phân bổ theo tỷ lệ giá từng dòng. Số đơn tính theo ngày tạo. So sánh doanh thu với khoảng liền trước có cùng số ngày. Tồn kho và số khách hàng luôn là ảnh chụp hiện tại.

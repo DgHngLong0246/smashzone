@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "db:check:demo": "node --env-file-if-exists=.env.demo prisma/check-demo.js",
+    "db:seed:demo": "node --env-file-if-exists=.env.demo prisma/seed-demo.js",
+    "demo": "node --env-file-if-exists=.env.demo prisma/demo-server.js",
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
     "start": "node --env-file-if-exists=.env src/server.js",
     "test": "node --test --test-concurrency=1 test/*.test.js",
