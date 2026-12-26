@@ -37,6 +37,11 @@ export function AuthProvider({ children }) {
     setSession({ user: data })
   }
 
+  async function changeEmail(values) {
+    const { data } = await api.patch('/auth/change-email', values)
+    setSession({ user: data })
+  }
+
   async function changePassword(values) {
     await api.patch('/auth/change-password', values)
     setSession({ signedOut: true })
@@ -48,7 +53,7 @@ export function AuthProvider({ children }) {
   }
 
   return <AuthContext.Provider value={{
-    ...session, reload, logout, edit, changePassword,
+    ...session, reload, logout, edit, changeEmail, changePassword,
     login: values => authenticate('/auth/login', values),
     register: values => authenticate('/auth/register', values),
   }}>{children}</AuthContext.Provider>

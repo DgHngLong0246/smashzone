@@ -11,4 +11,4 @@ export const profile = z.strictObject({ name: name.optional(), phone: phone.null
 export const passwordChange = z.strictObject({ currentPassword, newPassword: password })
 export const forget = z.strictObject({ email })
 export const reset = z.strictObject({ token: z.string().regex(/^[a-f0-9]{64}$/), newPassword: password })
-export const verifyOtp = forget.extend({ otp: z.string().regex(/^\d{6}$/) })
+export const emailChange = z.strictObject({ newEmail: email, currentPassword })

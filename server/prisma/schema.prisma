@@ -296,9 +296,6 @@ model PasswordResetToken {
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenHash String    @unique
-  // attempts is null for a verified reset grant.
-  attempts  Int?
-  sentAt    DateTime  @default(now())
   expiresAt DateTime
   usedAt    DateTime?
 

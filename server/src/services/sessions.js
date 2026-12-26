@@ -21,15 +21,15 @@ export function requireSecret() {
   if (Buffer.byteLength(config.jwtSecret, 'utf8') < 32) throw new HttpError(503, 'JWT_SECRET chưa được cấu hình (tối thiểu 32 byte).')
 }
 
-export async function startSession(userId, res, expectedHash = null) {
+export async function startSession(userId, res, expectedHash = null, expectedEmail = null) {
   requireSecret()
   const id = randomUUID()
   const expiresAt = new Date(Date.now() + duration * 1000)
   await serializable(async tx => {
     const [user] = await tx.$queryRaw`
-      SELECT "passwordHash" FROM "User" WHERE id = ${userId} AND "isActive" FOR UPDATE
+      SELECT "passwordHash", "email" FROM "User" WHERE id = ${userId} AND "isActive" FOR UPDATE
     `
-    if (!user || (expectedHash !== null && user.passwordHash !== expectedHash)) {
+    if (!user || (expectedEmail !== null && user.email !== expectedEmail) || (expectedHash !== null && user.passwordHash !== expectedHash)) {
       throw new HttpError(401, 'Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.')
     }
     await tx.session.deleteMany({ where: { userId, expiresAt: { lte: new Date() } } })

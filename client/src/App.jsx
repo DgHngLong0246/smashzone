@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import StoreLayout from './components/layout/StoreLayout.jsx'
 import SectionLayout from './components/layout/SectionLayout.jsx'
 import { Loading, NotFound } from './components/common/UI.jsx'
@@ -65,7 +65,7 @@ export default function App() {
             <Route path="login" element={<AuthPage key="login" />} />
             <Route path="register" element={<AuthPage key="register" registering />} />
             <Route path="forgot-password" element={<PasswordReset key="forgot" />} />
-            <Route path="reset-password" element={<Navigate to="/forgot-password" replace />} />
+            <Route path="reset-password" element={<PasswordReset key="reset" reset />} />
             <Route element={<ProtectedRoute />}>
               <Route path="checkout" element={<Checkout />} />
               <Route path="payment-result" element={<PaymentResult />} />

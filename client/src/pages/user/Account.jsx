@@ -39,6 +39,39 @@ export function Profile() {
   </Page>
 }
 
+const emailSchema = z.object({
+  newEmail: z.string().trim().toLowerCase().email('Nhập địa chỉ email hợp lệ.').max(254, 'Email quá dài.'),
+  currentPassword: passwordSchema.shape.currentPassword,
+})
+
+function ChangeEmail() {
+  const { user, changeEmail } = useAuth()
+  const { notify } = useStore()
+  const form = useForm({ resolver: zodResolver(emailSchema) })
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = form
+
+  async function submit(values) {
+    if (values.newEmail === user.email) {
+      form.setError('newEmail', { message: 'Email mới phải khác email hiện tại.' })
+      return
+    }
+    try {
+      await changeEmail(values)
+      form.reset()
+      notify('Đã đổi email. Lần sau hãy đăng nhập bằng email mới.')
+    } catch (error) { applyFormError(form, error) }
+  }
+
+  return <form className="panel form-stack account-password" onSubmit={handleSubmit(submit)} noValidate>
+    <h2>Đổi email</h2>
+    <p>Email hiện tại <strong style={{ overflowWrap: 'anywhere' }}>{user.email}</strong></p>
+    <Field label="Email mới" error={errors.newEmail}><input type="email" autoComplete="email" {...register('newEmail')} /></Field>
+    <Field label="Mật khẩu hiện tại" error={errors.currentPassword}><input type="password" autoComplete="current-password" {...register('currentPassword')} /></Field>
+    {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
+    <button className="solid" disabled={isSubmitting}>{isSubmitting ? 'Đang lưu…' : 'Đổi email'}</button>
+  </form>
+}
+
 function ChangePassword() {
   const { changePassword } = useAuth()
   const { notify } = useStore()
@@ -81,6 +114,7 @@ export function Settings() {
       {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
       <button className="solid" disabled={isSubmitting}>Lưu hồ sơ</button>
     </form>
+    <ChangeEmail />
     <ChangePassword />
   </Page>
 }
