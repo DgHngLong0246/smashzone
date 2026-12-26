@@ -1,21 +1,18 @@
 import { Router } from 'express'
 import { rateLimit } from 'express-rate-limit'
 import bcrypt from 'bcrypt'
-import { createHash, randomBytes } from 'node:crypto'
 import { authenticate } from '../middleware/auth.js'
 import { prisma } from '../config/prisma.js'
 import { clearSessionCookie, cookieName, readSession, requireSecret, startSession, userSelect } from '../services/sessions.js'
-import { resetMailer } from '../services/email.js'
 import { HttpError, ok } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
-import { credentials, emailChange, forget, passwordChange, profile, registration, reset } from '../validators/auth.js'
+import { credentials, emailChange, passwordChange, profile, publicPasswordChange, registration } from '../validators/auth.js'
 
 const router = Router()
 const sensitive = rateLimit({
   windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-7', legacyHeaders: false,
   message: { success: false, message: 'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau.' },
 })
-const hashToken = token => createHash('sha256').update(token).digest('hex')
 let dummyHash
 
 router.post('/register', sensitive, async (req, res) => {
@@ -79,65 +76,41 @@ router.patch('/change-email', authenticate, sensitive, async (req, res) => {
   }
 })
 
-router.patch('/change-password', authenticate, sensitive, async (req, res) => {
-  const { currentPassword, newPassword } = passwordChange.parse(req.body)
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user.id }, select: { passwordHash: true } })
-  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) throw new HttpError(400, 'Mật khẩu hiện tại không đúng.')
-  const passwordHash = await bcrypt.hash(newPassword, 12)
-  await serializable(async tx => {
-    const result = await tx.user.updateMany({ where: { id: req.user.id, passwordHash: user.passwordHash, isActive: true }, data: { passwordHash } })
-    if (!result.count) throw new HttpError(409, 'Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.')
-    await tx.session.deleteMany({ where: { userId: req.user.id } })
-    await tx.passwordResetToken.deleteMany({ where: { userId: req.user.id } })
-  })
-  clearSessionCookie(res)
-  return ok(res, null)
+const passwordLimit = rateLimit({
+  windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false,
+  message: { success: false, message: 'Quá nhiều lần thử. Vui lòng thử lại sau 15 phút.' },
 })
 
-router.post('/forgot-password', sensitive, async (req, res) => {
-  const { email } = forget.parse(req.body)
-  const sendReset = resetMailer()
-  const token = randomBytes(32).toString('hex')
-  const tokenHash = hashToken(token)
-  const created = await serializable(async tx => {
-    const user = await tx.user.findUnique({ where: { email }, select: { id: true, isActive: true } })
-    if (!user?.isActive) return false
-    await tx.passwordResetToken.deleteMany({ where: { userId: user.id } })
-    await tx.passwordResetToken.create({
-      data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 30 * 60_000) },
-    })
-    return true
-  })
-  if (created) {
-    // Return the same response regardless of account existence or SMTP delivery.
-    void sendReset(email, token).catch(async error => {
-      console.error('Password reset email failed:', error.code || error.name)
-      await prisma.passwordResetToken.deleteMany({ where: { tokenHash } }).catch(() => {})
-    })
+async function changePassword(req, res) {
+  const schema = req.user ? passwordChange : publicPasswordChange
+  const { email, currentPassword, newPassword, confirmation } = schema.parse(req.body)
+  if (confirmation !== undefined && confirmation !== newPassword) {
+    throw new HttpError(400, 'Mật khẩu nhập lại chưa khớp.')
   }
-  return ok(res, { message: 'Nếu tài khoản hợp lệ, hướng dẫn sẽ được gửi qua email.' }, 202)
-})
-
-router.post('/reset-password', sensitive, async (req, res) => {
-  const { token, newPassword } = reset.parse(req.body)
-  const tokenHash = hashToken(token)
-  const where = { tokenHash, usedAt: null, user: { isActive: true } }
-  const tokenRow = await prisma.passwordResetToken.findFirst({
-    where: { ...where, expiresAt: { gt: new Date() } }, select: { userId: true },
+  if (currentPassword === newPassword) throw new HttpError(400, 'Mật khẩu mới phải khác mật khẩu hiện tại.')
+  const user = await prisma.user.findUnique({
+    where: req.user ? { id: req.user.id } : { email },
+    select: { id: true, email: true, passwordHash: true, isActive: true },
   })
-  if (!tokenRow) throw new HttpError(400, 'Liên kết không hợp lệ hoặc đã hết hạn.')
+  const hash = user?.passwordHash ?? await (dummyHash ??= bcrypt.hash('smashzone-invalid-account', 12))
+  if (!(await bcrypt.compare(currentPassword, hash)) || !user?.isActive) {
+    throw new HttpError(400, 'Email hoặc mật khẩu hiện tại không chính xác')
+  }
   const passwordHash = await bcrypt.hash(newPassword, 12)
   await serializable(async tx => {
-    const result = await tx.passwordResetToken.updateMany({
-      where: { ...where, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() },
+    const result = await tx.user.updateMany({
+      where: { id: user.id, email: user.email, passwordHash: user.passwordHash, isActive: true },
+      data: { passwordHash },
     })
-    if (!result.count) throw new HttpError(400, 'Liên kết không hợp lệ hoặc đã hết hạn.')
-    await tx.user.update({ where: { id: tokenRow.userId, isActive: true }, data: { passwordHash } })
-    await tx.passwordResetToken.deleteMany({ where: { userId: tokenRow.userId } })
-    await tx.session.deleteMany({ where: { userId: tokenRow.userId } })
+    if (!result.count) throw new HttpError(409, 'Tài khoản vừa thay đổi. Vui lòng đăng nhập lại.')
+    await tx.session.deleteMany({ where: { userId: user.id } })
+    await tx.passwordResetToken.deleteMany({ where: { userId: user.id } })
   })
   clearSessionCookie(res)
   return ok(res, null)
-})
+}
+
+router.post('/change-password', passwordLimit, changePassword)
+router.patch('/change-password', authenticate, passwordLimit, changePassword)
 
 export default router

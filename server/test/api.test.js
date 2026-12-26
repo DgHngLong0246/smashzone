@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomBytes, randomUUID, createHash, createHmac } from 'node:crypto'
+import { randomBytes, randomUUID, createHmac } from 'node:crypto'
 import { test } from 'node:test'
 import bcrypt from 'bcrypt'
 import { base, expectStatus, password, prisma, request } from './fixture.js'
@@ -233,13 +233,6 @@ test('authentication, catalog CRUD, cart isolation, concurrent checkout and inve
   expectStatus(await cart(loggedIn, '/auth/logout', 'POST'), 200)
   assert.equal((await request('/auth/me', { cookie: loggedIn.cookie })).status, 401)
 
-  const token = randomBytes(32).toString('hex')
-  await prisma.passwordResetToken.create({ data: {
-    userId: winner.data.id, tokenHash: createHash('sha256').update(token).digest('hex'),
-    expiresAt: new Date(Date.now() + 60000),
-  } })
-  expectStatus(await request('/auth/reset-password', { method: 'POST', body: { token, newPassword: password } }), 200)
-  assert.equal((await request('/auth/reset-password', { method: 'POST', body: { token, newPassword: password } })).status, 400)
   expectStatus(await adminCall('/admin/users/' + loser.data.id + '/status', 'PATCH', { isActive: false }), 200)
   assert.equal((await request('/auth/me', { cookie: loser.cookie })).status, 401)
 })

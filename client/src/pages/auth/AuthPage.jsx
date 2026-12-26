@@ -45,7 +45,7 @@ export default function AuthPage({ registering = false }) {
     </form>
     <div className="button-row auth-links">
       <Link to={registering ? '/login' : '/register'} state={state}>{registering ? 'Đã có tài khoản?' : 'Tạo tài khoản'}</Link>
-      {!registering && <Link to="/forgot-password">Quên mật khẩu</Link>}
+      {!registering && <Link to="/change-password">Đổi mật khẩu</Link>}
     </div>
   </div></Page>
 }

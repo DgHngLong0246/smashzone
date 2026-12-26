@@ -17,7 +17,7 @@ const Cart = lazy(() => import('./pages/public/Cart.jsx'))
 const Checkout = lazy(() => import('./pages/public/Checkout.jsx'))
 const PaymentResult = lazy(() => import('./pages/user/PaymentResult.jsx'))
 const AuthPage = lazy(() => import('./pages/auth/AuthPage.jsx'))
-const PasswordReset = lazy(() => import('./pages/auth/PasswordReset.jsx'))
+const ChangePassword = lazy(() => import('./pages/auth/ChangePassword.jsx'))
 const Profile = lazy(() => import('./pages/user/Account.jsx').then(module => ({ default: module.Profile })))
 const Settings = lazy(() => import('./pages/user/Account.jsx').then(module => ({ default: module.Settings })))
 const MyOrders = lazy(() => import('./pages/user/Orders.jsx').then(module => ({ default: module.MyOrders })))
@@ -64,8 +64,7 @@ export default function App() {
             <Route path="cart" element={<Cart />} />
             <Route path="login" element={<AuthPage key="login" />} />
             <Route path="register" element={<AuthPage key="register" registering />} />
-            <Route path="forgot-password" element={<PasswordReset key="forgot" />} />
-            <Route path="reset-password" element={<PasswordReset key="reset" reset />} />
+            <Route path="change-password" element={<ChangePassword />} />
             <Route element={<ProtectedRoute />}>
               <Route path="checkout" element={<Checkout />} />
               <Route path="payment-result" element={<PaymentResult />} />

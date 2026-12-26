@@ -43,7 +43,8 @@ export function AuthProvider({ children }) {
   }
 
   async function changePassword(values) {
-    await api.patch('/auth/change-password', values)
+    if (values.email) await api.post('/auth/change-password', values)
+    else await api.patch('/auth/change-password', values)
     setSession({ signedOut: true })
   }
 

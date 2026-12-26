@@ -67,7 +67,7 @@ Checkout sẽ dùng transaction để đọc giá, giảm tồn với điều ki
 | --- | --- | --- |
 | Cửa hàng | `/`, `/products`, `/products/:slug`, `/categories/:slug`, `/brands`, `/about`, `/contact` | Header, Footer, SearchForm, Hero, CategoryGrid, ProductCard, ProductFilters, Pagination, ProductGallery |
 | Mua hàng | `/cart`, `/checkout` | CartItem, QuantityInput, OrderSummary, CheckoutForm |
-| Tài khoản | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/account`, `/account/orders`, `/account/orders/:id`, `/account/settings` | AuthForm, ProtectedRoute, ProfileForm, OrderList, OrderStatus |
+| Tài khoản | `/login`, `/register`, `/change-password`, `/account`, `/account/orders`, `/account/orders/:id`, `/account/settings` | AuthForm, ProtectedRoute, ProfileForm, OrderList, OrderStatus |
 | Quản trị | `/admin`, `/admin/products`, `/admin/products/new`, `/admin/products/:id/edit`, `/admin/orders`, `/admin/users`, `/admin/categories`, `/admin/brands` | AdminRoute, AdminLayout, DashboardStats, RevenueChart, ProductForm, ImageUploader, OrderTable, UserTable |
 | Dùng chung | Tất cả | Skeleton, Toast, EmptyState, ConfirmDialog |
 
@@ -167,7 +167,7 @@ Các route nằm trong `server/src/routes/`. `server/src/validators/` kiểm tra
 
 | Nhóm | Endpoint dưới `/api` |
 | --- | --- |
-| Xác thực | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`; `GET /auth/me`, `PATCH /auth/me`, `PATCH /auth/change-password` |
+| Xác thực | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/change-password`; `GET /auth/me`, `PATCH /auth/me`, `PATCH /auth/change-email`, `PATCH /auth/change-password` |
 | Danh mục công khai | `GET /products`, `/products/:slug`, `/categories`, `/categories/:slug/facets`, `/brands` |
 | Giỏ hàng | `GET /cart`, `POST /cart/items`, `POST /cart/merge`, `PATCH` và `DELETE /cart/items/:id` |
 | Đơn của tài khoản | `POST /orders`, `GET /orders/my-orders`, `GET /orders/:id`, `GET /orders/recover/:key`, `PATCH /orders/:id/cancel` |
@@ -185,7 +185,7 @@ Các route nằm trong `server/src/routes/`. `server/src/validators/` kiểm tra
 
 ### Chạy và kiểm thử Phase 4
 
-Cập nhật `server/.env` dựa trên mẫu. Cần `DATABASE_URL` và `JWT_SECRET` ngẫu nhiên dài ít nhất 32 byte. SMTP và Cloudinary chỉ cần cho tính năng tương ứng. Với SMTP, đặt `PASSWORD_RESET_URL` trỏ tới trang đặt lại mật khẩu của frontend khi tích hợp. Với frontend và API chạy trên hai site khác nhau qua HTTPS, đặt `COOKIE_CROSS_SITE=true` và khai báo origin frontend chính xác trong `CLIENT_URL`. Trình duyệt có thể chặn cookie bên thứ ba, nên triển khai cùng site hoặc qua proxy cùng origin khi khả thi.
+Cập nhật `server/.env` dựa trên mẫu. Cần `DATABASE_URL` và `JWT_SECRET` ngẫu nhiên dài ít nhất 32 byte. Đổi mật khẩu yêu cầu email và mật khẩu hiện tại, không cần cấu hình gửi thư. Với frontend và API chạy trên hai site khác nhau qua HTTPS, đặt `COOKIE_CROSS_SITE=true` và khai báo origin frontend chính xác trong `CLIENT_URL`. Trình duyệt có thể chặn cookie bên thứ ba, nên triển khai cùng site hoặc qua proxy cùng origin khi khả thi.
 
 ```powershell
 npm install
@@ -216,7 +216,7 @@ npm run dev
 3. Đăng xuất, chọn sản phẩm và thêm vào giỏ. Sau khi đăng nhập hoặc đăng ký, giỏ khách được đồng bộ vào giỏ tài khoản. Migration Phase 5 lưu mã đồng bộ để một lần gửi lại cùng giỏ khách không cộng số lượng hai lần.
 4. Đặt đơn COD bằng thông tin mẫu trên database thử nghiệm, kiểm tra trạng thái trong **Tài khoản → Đơn hàng**, rồi vào quản trị để cập nhật đơn.
 
-Nếu SMTP đã cấu hình, đặt `PASSWORD_RESET_URL` trỏ tới `/reset-password` trên origin frontend. Upload ảnh qua file dùng cấu hình Cloudinary. Có thể nhập URL ảnh HTTPS trực tiếp khi chỉnh sửa sản phẩm.
+Upload ảnh qua file dùng cấu hình Cloudinary. Có thể nhập URL ảnh HTTPS trực tiếp khi chỉnh sửa sản phẩm.
 
 ## Phase 6 – Kiểm thử và triển khai
 
@@ -230,7 +230,7 @@ Trong **Quản trị → Đơn hàng**, admin có thể bấm **Xác nhận đơ
 
 Tạo **Blueprint** từ repo ở thư mục gốc. `render.yaml` khai báo dịch vụ Node.js, sinh Prisma Client, kiểm tra lịch sử migration và readiness. Cung cấp `DATABASE_URL` của Neon và `CLIENT_URL` là origin HTTPS chính thức của Vercel. Render tự tạo `JWT_SECRET`. Áp dụng migration đang chờ trên database đích bằng `npm run db:migrate -w server` trước khi triển khai bản thay đổi schema. Lệnh seed thay danh mục hiện có và được dùng để nạp mẫu ở môi trường phát triển hoặc kiểm thử.
 
-Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Kiểm tra `/api/health` và `/api/products?limit=1` trên origin đó. Cloudinary và SMTP là các cấu hình tùy chọn trên Render. Với SMTP, đặt `PASSWORD_RESET_URL` bằng URL HTTPS của trang `/reset-password` trên Vercel.
+Ghi lại origin của web service, ví dụ `https://ten-api.onrender.com`. Kiểm tra `/api/health` và `/api/products?limit=1` trên origin đó. Cloudinary là cấu hình tùy chọn trên Render.
 
 ### Vercel
 
@@ -242,7 +242,7 @@ Chạy kiểm tra sau khi cả hai dịch vụ báo deploy thành công:
 npm run smoke -- https://ten-cua-hang.vercel.app
 ```
 
-Lệnh kiểm tra tải trực tiếp route SPA, asset JavaScript, API qua proxy, danh mục và phiên khách. Trên môi trường thử nghiệm, đăng nhập admin, tạo một sản phẩm, đặt đơn COD bằng tài khoản khách, xác nhận đơn ở trang quản trị rồi kiểm tra trạng thái và tồn kho sau khi tải lại. Dùng SMTP và Cloudinary đã cấu hình để kiểm tra gửi email và tải ảnh nếu bật hai tính năng này.
+Lệnh kiểm tra tải trực tiếp route SPA, asset JavaScript, API qua proxy, danh mục và phiên khách. Trên môi trường thử nghiệm, đăng nhập admin, tạo một sản phẩm, đặt đơn COD bằng tài khoản khách, xác nhận đơn ở trang quản trị rồi kiểm tra trạng thái và tồn kho sau khi tải lại. Kiểm tra tải ảnh nếu bật Cloudinary.
 
 Tài liệu nền tảng [Vercel](https://vercel.com/docs/routing/rewrites) và [Render](https://render.com/docs/blueprint-spec).
 
