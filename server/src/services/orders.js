@@ -1,17 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { Prisma } from '@prisma/client'
 import { HttpError } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
-import { Prisma } from '@prisma/client'
-import { priceLines, snapshot } from './pricing.js'
-import { guestCart } from './guest.js'
+import { guestCart } from "./guest.js"
 import { amountFor, applyStringing, findCart, selectCheckoutItems, unitPrice, usableStock } from './cart.js'
 import { paymentDraft, requireVnpay, vnpayAmount } from './vnpay.js'
+import { priceLines, snapshot } from './pricing.js'
 import { couponTotals } from './coupons.js'
 import { componentSnapshot } from './inventory.js'
 import { vietqrImage } from './vietqr.js'
 
 export const orderInclude = {
-  items: { orderBy: { id: 'asc' }, include: { inventory: { orderBy: { id: 'asc' } } } },
+  history: { orderBy: { createdAt: 'asc' }, select: { action: true, message: true, createdAt: true } },
+  items: { orderBy: { id: 'asc' }, include: { product: { select: { slug: true } }, inventory: { orderBy: { id: 'asc' } } } },
   payments: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], omit: { requestIp: true } },
 }
 const allowed = {
@@ -89,6 +90,8 @@ export function checkoutCart(userId, { guestHash, guestItems, idempotencyKey, it
     for (const item of inventoryFor(items.flatMap(item => item.inventory.length ? item.inventory : [item]))) await reserve(tx, item)
     const order = await tx.order.create({
       data: {
+        holdUntil: new Date(Date.now() + (Number(process.env.ORDER_HOLD_HOURS) || 24) * 3600000),
+        history: { create: { action: 'NEW', message: 'Đã tiếp nhận đơn, chờ cửa hàng xác nhận.' } },
         ...shipping, ...totals, userId, guestHash, idempotencyKey, requestHash, transferQrUrl, orderCode: 'SZ-' + randomUUID().replaceAll('-', '').toUpperCase(),
         ...(online && { payments: { create: paymentDraft(totals.totalAmount, ip) } }),
         items: { create: items.map((item, index) => ({
@@ -112,37 +115,49 @@ export function checkoutCart(userId, { guestHash, guestItems, idempotencyKey, it
   }, ['P2002'])
 }
 
-export function transitionOrder(id, status, ownerId) {
-  return serializable(tx => changeOrder(tx, id, status, ownerId))
+export function transitionOrder(id, status, ownerId, adminId) {
+  return serializable(tx => changeOrder(tx, id, status, ownerId, adminId))
 }
 
-export async function changeOrder(tx, id, status, ownerId) {
+export async function changeOrder(tx, id, status, ownerId, adminId, details) {
+  const omit = adminId ? { confirmedBy: false } : undefined
   const order = await tx.order.findUniqueOrThrow({
-    where: { id, ...(ownerId && (typeof ownerId === 'string' ? { userId: ownerId } : ownerId)) }, include: orderInclude,
+    where: { id, ...(typeof ownerId === "object" && ownerId ? ownerId : ownerId && { userId: ownerId }) }, include: orderInclude, omit,
   })
-  if (ownerId?.guestHash && order.status !== 'PENDING') throw new HttpError(409, 'Đơn đã xử lý. Vui lòng liên hệ cửa hàng.')
+  if (status === 'CONFIRMED' && order.status === 'CONFIRMED' && adminId) return order
   if (!allowed[order.status].includes(status)) throw new HttpError(409, 'Không thể chuyển trạng thái đơn hàng.')
-  if (order.paymentMethod === 'VIETQR' && (status === 'CANCELLED' ? order.paymentStatus === 'PAID' : order.paymentStatus !== 'PAID')) {
+  if (ownerId && order.status !== 'PENDING') throw new HttpError(409, 'Đơn đã được xác nhận. Vui lòng liên hệ cửa hàng.')
+  if (status === 'SHIPPING' && (order.reviewStage === 'PACKING' || (order.reviewStage !== 'READY' && await tx.orderEvent.count({ where: { orderId: id, action: 'CONFIRMED', actor: { not: null }, internal: { path: ['method'], string_starts_with: '' } } })))) throw new HttpError(409, 'Chưa đóng gói xong.')
+  const fulfillment = status === 'SHIPPING' || status === 'DELIVERED'
+  if (order.paymentMethod === 'VIETQR' && (status === 'CANCELLED' ? order.paymentStatus === 'PAID' : fulfillment && order.paymentStatus !== 'PAID')) {
     throw new HttpError(409, 'Đối soát chuyển khoản trước khi xử lý. Đơn đã nhận tiền cần xử lý hoàn tiền trước khi hủy.')
   }
   if (order.paymentMethod === 'VNPAY') {
     if (status === 'CANCELLED' && (order.paymentStatus === 'PAID' || order.payments.some(payment => payment.status === 'PENDING'))) {
       throw new HttpError(409, 'Giao dịch cần được đối soát hoặc hoàn tiền trước khi hủy đơn.')
     }
-    if (status !== 'CANCELLED' && (order.paymentStatus !== 'PAID' || order.payments.some(payment => payment.applied && payment.reviewReason))) {
+    if (fulfillment && (order.paymentStatus !== 'PAID' || order.payments.some(payment => payment.applied && payment.reviewReason))) {
       throw new HttpError(409, 'Đơn VNPAY phải được xác minh thanh toán trước khi xử lý.')
     }
   }
   const result = await tx.order.updateMany({
     where: { id, status: order.status },
     data: {
-      status,
-      ...(status === 'DELIVERED' && { paymentStatus: 'PAID', deliveredAt: new Date() }),
+      status, reviewStage: status, nextContactAt: null, holdUntil: null,
+      ...(status === 'CONFIRMED' && { confirmedAt: new Date(), confirmedBy: adminId }),
+      ...(status === 'DELIVERED' && { deliveredAt: new Date() }),
       ...(status === 'CANCELLED' && order.paymentStatus === 'PENDING' && { paymentStatus: 'CANCELLED' }),
     },
   })
   if (!result.count) throw new HttpError(409, 'Trạng thái đơn hàng đã thay đổi.')
+  const labels = { CONFIRMED: 'Cửa hàng đã xác nhận đơn', SHIPPING: 'Đang giao hàng', DELIVERED: 'Đã giao hàng',
+    CANCELLED: details?.reason || (ownerId ? 'Khách yêu cầu hủy đơn' : 'Đơn đã hủy') }
+  await tx.orderEvent.create({ data: { orderId: id, action: status, message: labels[status],
+    actor: adminId ?? (typeof ownerId === 'string' ? ownerId : null), internal: details } })
   if (status === 'CANCELLED') {
+    if (order.couponCode && order.couponCode !== 'SZ-KHO') {
+      await tx.coupon.updateMany({ where: { code: order.couponCode, used: { gt: 0 } }, data: { used: { decrement: 1 } } })
+    }
     for (const item of inventoryFor(order.items.flatMap(item => item.inventory.length ? item.inventory : [item]))) {
       const data = { stock: { increment: item.quantity } }
       if (item.variantId) await tx.productVariant.update({ where: { id: item.variantId }, data })
@@ -154,7 +169,21 @@ export async function changeOrder(tx, id, status, ownerId) {
       await tx.product.update({ where: { id: item.productId }, data: { soldCount: { increment: item.quantity } } })
     }
   }
-  return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude })
+  return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude, omit })
+}
+
+export function confirmCodCollection(id, actor) {
+  return serializable(async tx => {
+    const order = await tx.order.findUniqueOrThrow({ where: { id } })
+    if (order.paymentMethod !== 'COD' || order.status !== 'DELIVERED' || !['PENDING', 'PAID'].includes(order.paymentStatus)) {
+      throw new HttpError(409, 'Chỉ xác nhận thu tiền cho đơn COD đã giao.')
+    }
+    if (order.paymentStatus === 'PAID') return order
+    return tx.order.update({ where: { id }, data: {
+      paymentStatus: 'PAID',
+      history: { create: { actor, action: 'COD_PAID', message: 'Đã xác nhận thu tiền COD.' } },
+    } })
+  })
 }
 
 export function recordProductRefund(orderId, { reference, amount, recoveredCost = 0 }, recordedBy) {

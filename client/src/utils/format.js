@@ -8,7 +8,7 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh'
 export const money = value => currency.format(value)
 export const formatDate = value => date.format(new Date(value))
 export const formatDateTime = value => dateTime.format(new Date(value))
-export const statusLabels = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', SHIPPING: 'Đang giao', DELIVERED: 'Đã giao', CANCELLED: 'Đã hủy' }
+export const statusLabels = { PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', SHIPPING: 'Đang giao', DELIVERED: 'Hoàn tất', CANCELLED: 'Đã hủy' }
 export const variantLabel = variant => Object.entries(variant?.options ?? {}).map(([label, value]) => label + ' ' + value).join(', ')
 export const cartLineKey = ({ productId, variantId }) => productId + ':' + (variantId || '')
 export const unitPrice = line => line.stringing

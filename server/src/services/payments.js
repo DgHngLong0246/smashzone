@@ -22,8 +22,8 @@ async function closeRefundedOrder(tx, order) {
 export async function startPayment(userId, orderId, ip) {
   const config = requireVnpay()
   const { order, payment } = await serializable(async tx => {
-    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId, ...(typeof userId === 'string' ? { userId } : userId), paymentMethod: 'VNPAY' } })
-    if (order.status !== 'PENDING' || ['PAID', 'REFUNDED'].includes(order.paymentStatus)) throw new HttpError(409, 'Đơn hàng không còn chờ thanh toán.')
+    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId, ...(typeof userId === 'object' && userId ? userId : { userId }), paymentMethod: 'VNPAY' } })
+    if (!['PENDING', 'CONFIRMED'].includes(order.status) || ['PAID', 'REFUNDED'].includes(order.paymentStatus)) throw new HttpError(409, 'Đơn hàng không còn chờ thanh toán.')
     const pending = await tx.payment.findFirst({ where: { orderId, status: 'PENDING' } })
     if (pending?.expiresAt <= new Date()) throw new HttpError(409, 'Giao dịch đã hết thời gian thao tác và đang chờ đối soát.')
     if (pending?.reviewReason) throw new HttpError(409, 'Giao dịch đang chờ đối soát.')
@@ -49,7 +49,7 @@ export function settlePayment(result, queried = false) {
 
     const order = payment.order
     const alreadyPaid = ['PAID', 'REFUNDED'].includes(order.paymentStatus)
-    const applicable = order.status === 'PENDING' && !alreadyPaid
+    const applicable = ['PENDING', 'CONFIRMED'].includes(order.status) && !alreadyPaid
     if (paid) {
       await tx.payment.update({ where: { id: payment.id }, data: {
         status: 'PAID', responseCode, providerStatus, paidAt: paidDate(result.vnp_PayDate), applied: applicable,

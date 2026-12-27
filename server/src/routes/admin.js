@@ -60,27 +60,25 @@ router.get('/dashboard', async (req, res) => {
   const months = Array.from({ length: Math.max(0, monthCount) }, (_, index) =>
     new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + index, 1)).toISOString().slice(0, 7))
   const between = { gte: from, lt: until }
-  const delivered = { status: 'DELIVERED', deliveredAt: between, paymentStatus: { not: 'REFUNDED' } }
   const dateSql = Prisma.sql`${from ? Prisma.sql`AND o."deliveredAt" >= (${from} AT TIME ZONE 'UTC')` : Prisma.empty}
     ${until ? Prisma.sql`AND o."deliveredAt" < (${until} AT TIME ZONE 'UTC')` : Prisma.empty}`
-  const [insights, products, users, guestOrders, orderGroups, revenue, cod, online, transfers, low, recentOrders, monthRows, bestSellers] = await Promise.all([
+  const [insights, products, users, guestOrders, orderGroups, cod, online, transfers, low, recentOrders, sales, bestSellers] = await Promise.all([
     analytics(from, until),
     prisma.product.count({ where: { isActive: true, category: { isActive: true } } }),
     prisma.user.count({ where: { role: 'USER' } }),
     prisma.order.count({ where: { userId: null, createdAt: between } }),
     prisma.order.groupBy({ by: ['status', 'paymentMethod'], where: { createdAt: between }, _count: { _all: true } }),
-    prisma.$queryRaw`
-      SELECT COALESCE(SUM(o."totalAmount" - COALESCE((SELECT SUM(amount) FROM "ProductRefund" WHERE "orderId" = o.id),0)),0) AS amount
-      FROM "Order" o WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' ${dateSql}
-    `,
-    prisma.order.aggregate({ where: { ...delivered, paymentMethod: 'COD', paymentStatus: 'PAID' }, _sum: { totalAmount: true } }),
+    prisma.order.aggregate({
+      where: { status: 'DELIVERED', salesRecognizedAt: between, paymentMethod: 'COD', paymentStatus: 'PAID' },
+      _count: true, _sum: { totalAmount: true },
+    }),
     prisma.payment.aggregate({
       where: { status: 'PAID', applied: true, paidAt: between, order: { status: { not: 'CANCELLED' } } },
-      _sum: { amount: true },
+      _count: true, _sum: { amount: true },
     }),
     prisma.order.aggregate({
       where: { paymentMethod: 'VIETQR', paymentStatus: 'PAID', transferConfirmedAt: between, status: { not: 'CANCELLED' } },
-      _sum: { totalAmount: true },
+      _count: true, _sum: { totalAmount: true },
     }),
     prisma.$queryRaw`
       WITH inventory AS (
@@ -106,13 +104,23 @@ router.get('/dashboard', async (req, res) => {
     `,
     prisma.order.findMany({
       where: { createdAt: between }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 5,
-      select: { id: true, orderCode: true, status: true, totalAmount: true, createdAt: true, paymentMethod: true, paymentStatus: true },
+      select: { userId: true, recipientName: true, phone: true, shippingAddress: true, province: true, ward: true, reviewStage: true, _count: { select: { items: true } }, id: true, orderCode: true, status: true, totalAmount: true, createdAt: true, paymentMethod: true, paymentStatus: true },
     }),
     prisma.$queryRaw`
-      SELECT to_char(o."deliveredAt" + INTERVAL '7 hours', 'YYYY-MM') AS month, SUM(o."totalAmount" - COALESCE((SELECT SUM(amount) FROM "ProductRefund" WHERE "orderId" = o.id),0)) AS amount
-      FROM "Order" o
-      WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND o."deliveredAt" >= (${new Date(first.valueOf() - 7 * 3_600_000)} AT TIME ZONE 'UTC') ${dateSql}
-      GROUP BY 1
+      WITH sales AS (
+        SELECT to_char(o."salesRecognizedAt" + INTERVAL '7 hours', 'YYYY-MM') AS month,
+          CASE WHEN o."paymentStatus" = 'REFUNDED' THEN 0
+            ELSE GREATEST(0, o.subtotal - o.discount - COALESCE(r.amount, 0)) END AS amount
+        FROM "Order" o
+        LEFT JOIN LATERAL (
+          SELECT SUM(amount) AS amount FROM "ProductRefund" WHERE "orderId" = o.id
+        ) r ON true
+        WHERE o.status = 'DELIVERED' AND o."salesRecognizedAt" IS NOT NULL
+          ${from ? Prisma.sql`AND o."salesRecognizedAt" >= (${from} AT TIME ZONE 'UTC')` : Prisma.empty}
+          ${until ? Prisma.sql`AND o."salesRecognizedAt" < (${until} AT TIME ZONE 'UTC')` : Prisma.empty}
+      )
+      SELECT month, COALESCE(SUM(amount), 0) AS amount, COUNT(*)::int AS count
+      FROM sales GROUP BY GROUPING SETS ((month), ())
     `,
     prisma.$queryRaw`
       SELECT p.id, p.name, SUM(i.quantity)::int AS quantity
@@ -121,7 +129,7 @@ router.get('/dashboard', async (req, res) => {
       GROUP BY p.id ORDER BY quantity DESC, p.id LIMIT 10
     `,
   ])
-  const income = new Map(monthRows.map(row => [row.month, row.amount]))
+  const income = new Map(sales.map(row => [row.month, row]))
   const count = filter => orderGroups.filter(filter).reduce((total, row) => total + row._count._all, 0)
   const codCollected = cod._sum.totalAmount ?? new Prisma.Decimal(0)
   const onlineCollected = online._sum.amount ?? new Prisma.Decimal(0)
@@ -129,16 +137,17 @@ router.get('/dashboard', async (req, res) => {
   return ok(res, {
     products, users, guestOrders, orders: count(() => true), pending: count(row => row.status === 'PENDING'),
     delivered: count(row => row.status === 'DELIVERED'), cancelled: count(row => row.status === 'CANCELLED'),
-    revenue: revenue[0].amount, collected: codCollected.add(onlineCollected).add(transferCollected),
-    codCollected, onlineCollected, codOrders: count(row => row.paymentMethod === 'COD'),
-    onlineOrders: count(row => row.paymentMethod === 'VNPAY'), transferCollected,
-    transferOrders: count(row => row.paymentMethod === 'VIETQR'), bestSellers,
+    revenue: income.get(null).amount, recognizedOrders: income.get(null).count,
+    collected: codCollected.add(onlineCollected).add(transferCollected),
+    codCollected, onlineCollected, codOrders: cod._count,
+    onlineOrders: online._count, transferCollected,
+    transferOrders: transfers._count, bestSellers,
     lowStockCount: low[0]?.total ?? 0,
     lowStock: low[0].list, stock: low[0].units, outOfStock: low[0].empty, insights,
     statuses: Object.fromEntries(['PENDING','CONFIRMED','SHIPPING','DELIVERED','CANCELLED']
       .map(status => [status, count(row => row.status === status)])),
     recentOrders,
-    monthlyRevenue: months.map(month => ({ month, amount: income.get(month) ?? '0' })),
+    monthlyRevenue: months.map(month => ({ month, amount: income.get(month)?.amount ?? '0' })),
   })
 })
 

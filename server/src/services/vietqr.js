@@ -14,7 +14,7 @@ export async function confirmBankTransfer(id, reference, adminId) {
       const order = await tx.order.findUniqueOrThrow({ where: { id, paymentMethod: 'VIETQR' } })
       if (order.paymentStatus === 'PAID' && order.transferReference === reference) return
       const updated = await tx.order.updateMany({
-        where: { id, paymentMethod: 'VIETQR', status: 'PENDING', paymentStatus: 'PENDING' },
+        where: { id, paymentMethod: 'VIETQR', status: { in: ['PENDING', 'CONFIRMED'] }, paymentStatus: 'PENDING' },
         data: { paymentStatus: 'PAID', transferReference: reference, transferConfirmedAt: new Date(), transferConfirmedBy: adminId },
       })
       if (!updated.count) throw new HttpError(409, 'Đơn không còn chờ đối soát chuyển khoản.')

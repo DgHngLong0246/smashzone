@@ -11,7 +11,7 @@ export function PaymentAction({ order }) {
   const [error, setError] = useState('')
   const attempt = order.payments[0]
   const verifying = attempt?.status === 'PENDING'
-  if (order.paymentMethod !== 'VNPAY' || order.status !== 'PENDING' || ['PAID', 'REFUNDED'].includes(order.paymentStatus)
+  if (order.paymentMethod !== 'VNPAY' || !['PENDING', 'CONFIRMED'].includes(order.status) || ['PAID', 'REFUNDED'].includes(order.paymentStatus)
       || (verifying && (attempt.reviewReason || new Date(attempt.expiresAt) <= new Date()))) return null
 
   async function pay() {

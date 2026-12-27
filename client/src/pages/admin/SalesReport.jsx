@@ -61,7 +61,7 @@ function Metrics({ data }) {
     ['Doanh thu trong kỳ',data.revenue,Wallet,'purple',true],
     ['Đơn hàng',data.orders,ShoppingBag,'pink'],
     ['Sản phẩm đã bán',a.units,Tags,'blue'],
-    ['Khách hàng toàn hệ thống',data.users,Users,'mint'],
+    ['Thành viên khách hàng',data.users,Users,'mint'],
     ['Tổng doanh thu',a.lifetime,ChartNoAxesCombined,'purple',true],
     ['Doanh thu hôm nay',a.today,Banknote,'blue',true],
     ['Doanh thu tháng này',a.current,CalendarDays,'mint',true],
@@ -150,7 +150,7 @@ export function SalesReport({ data }) {
       <Ranking title="Doanh thu theo danh mục" rows={a.categories}/>
       <Ranking title="Thương hiệu bán chạy" rows={a.brands} quantity/>
       <Ranking title="Sản phẩm có doanh thu cao nhất" rows={a.topProducts}/>
-      <Ranking title="Khách hàng chi tiêu nhiều nhất" rows={a.customers}/>
+      <Ranking title="Thành viên chi tiêu nhiều nhất" rows={a.customers}/>
     </div>
     <p className="sales-caption">Đơn hàng tính theo ngày đặt. Doanh thu tính theo ngày ghi nhận, phân bổ theo giá trị từng mặt hàng. So sánh với cùng số ngày liền trước.</p>
   </>

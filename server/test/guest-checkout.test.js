@@ -74,6 +74,10 @@ test('guest checkout, recovery, privacy, inventory, payments and revenue', async
   for (const status of ['CONFIRMED','SHIPPING','DELIVERED']) {
     expectStatus(await request('/admin/orders/' + sale.id + '/status', { method: 'PATCH', cookie: admin, body: { status } }), 200)
   }
+  const collect = () => request('/admin/orders/'+sale.id+'/cod/confirm',{method:'POST',cookie:admin})
+  expectStatus(await collect(),200)
+  expectStatus(await collect(),200)
+  assert.equal(await prisma.orderEvent.count({where:{orderId:sale.id,action:'COD_PAID'}}),1)
   const dashboard = expectStatus(await request('/admin/dashboard', { cookie: admin }), 200)
   assert.equal(dashboard.users, 0)
   assert.equal(dashboard.guestOrders, 3)

@@ -123,15 +123,42 @@ test('authentication, catalog CRUD, cart isolation, concurrent checkout and inve
   })
   assert.equal((await request('/products/' + product.slug)).data.stock, 1)
   const second = expectStatus(await cart(loser, '/orders', 'POST', address), 201)
+  assert.equal(second.status, 'PENDING')
+  const secondPath = '/admin/orders/' + second.id
+  assert.equal((await cart(loser, secondPath + '/status', 'PATCH', { status: 'CONFIRMED' })).status, 403)
+  assert.equal((await adminCall(secondPath + '/cod/confirm', 'POST')).status, 409)
   for (const status of ['CONFIRMED', 'SHIPPING', 'DELIVERED']) {
-    expectStatus(await adminCall('/admin/orders/' + second.id + '/status', 'PATCH', { status }), 200)
+    const updated = expectStatus(await adminCall(secondPath + '/status', 'PATCH', { status }), 200)
+    if (status === 'CONFIRMED') {
+      assert.ok(updated.confirmedAt && updated.confirmedBy)
+      const repeat = expectStatus(await adminCall(secondPath + '/status', 'PATCH', { status }), 200)
+      assert.equal(repeat.confirmedAt, updated.confirmedAt)
+      assert.equal(repeat.confirmedBy, updated.confirmedBy)
+      const customerOrder = expectStatus(await cart(loser, '/orders/' + second.id), 200)
+      assert.equal(customerOrder.status, 'CONFIRMED')
+      assert.equal(customerOrder.confirmedBy, undefined)
+    }
   }
   assert.equal((await cart(loser, '/orders/' + second.id + '/cancel', 'PATCH')).status, 409)
   assert.equal((await request('/products/' + product.slug)).data.soldCount, 1)
+  assert.equal(expectStatus(await adminCall('/admin/dashboard'), 200).recognizedOrders, 0)
+  assert.equal((await cart(loser, secondPath + '/cod/confirm', 'POST')).status, 403)
+  const collected = expectStatus(await adminCall(secondPath + '/cod/confirm', 'POST'), 200)
+  assert.ok(collected.salesRecognizedAt)
+  const repeated = expectStatus(await adminCall(secondPath + '/cod/confirm', 'POST'), 200)
+  assert.equal(repeated.salesRecognizedAt, collected.salesRecognizedAt)
+  const refund = { reference: 'QA-COD-REFUND', amount: '25000' }
+  assert.equal((await cart(loser, secondPath + '/product-refunds', 'POST', refund)).status, 403)
+  const refundResults = await Promise.all([refund, refund].map(body => adminCall(secondPath + '/product-refunds', 'POST', body)))
+  refundResults.forEach(result => expectStatus(result, 200))
+  expectStatus(await adminCall(secondPath + '/product-refunds', 'POST', { ...refund, amount: '1' }), 409)
+  expectStatus(await adminCall(secondPath + '/product-refunds', 'POST', { reference: 'QA-TOO-MUCH', amount: '100000.26' }), 400)
   const dashboard = expectStatus(await adminCall('/admin/dashboard'), 200)
-  assert.equal(dashboard.revenue, '155000.25')
-  assert.equal(dashboard.monthlyRevenue.at(-1).amount, '155000.25')
+  assert.equal(dashboard.revenue, '100000.25')
+  assert.equal(dashboard.recognizedOrders, 1)
+  assert.equal(dashboard.monthlyRevenue.at(-1).amount, '100000.25')
   assert.equal(dashboard.recentOrders.length, 2)
+  assert.equal(expectStatus(await adminCall('/admin/dashboard?from=2000-01-01&to=2000-01-01'), 200).recognizedOrders, 0)
   expectStatus(await adminCall('/products/' + product.id, 'DELETE'), 200)
   assert.equal((await request('/products/' + product.slug)).status, 404)
   assert.equal((await adminCall('/admin/products?visibility=inactive')).data.length, 1)
@@ -180,7 +207,8 @@ test('authentication, catalog CRUD, cart isolation, concurrent checkout and inve
   const start = expectStatus(await cart(winner, '/payments/vnpay/' + online.id + '/create', 'POST'), 200)
   assert.equal(new URL(start.paymentUrl).searchParams.get('vnp_Amount'), '20000000')
   assert.equal(online.items[0].unitPrice, '170000')
-  assert.equal((await adminCall('/admin/orders/' + online.id + '/status', 'PATCH', { status: 'CONFIRMED' })).status, 409)
+  expectStatus(await adminCall('/admin/orders/' + online.id + '/status', 'PATCH', { status: 'CONFIRMED' }), 200)
+  assert.equal((await adminCall('/admin/orders/' + online.id + '/status', 'PATCH', { status: 'SHIPPING' })).status, 409)
 
   function callback(payment, fields) {
     const values = { vnp_TmnCode: 'TEST0001', vnp_TxnRef: payment.transactionRef,

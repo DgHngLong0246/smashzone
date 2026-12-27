@@ -9,12 +9,15 @@ import { OrderTable } from '../user/Orders.jsx'
 export default function Dashboard() {
   const [period, setPeriod] = useState(() => range('annual'))
   const request = useResource('/admin/dashboard', period)
+  const summary = useResource('/admin/orders/summary')
   return <Page title="Tổng quan cửa hàng" actions={<Link className="outline" to="/demo">Xem bản demo</Link>}>
+    {summary.data && <Link className="panel block mb-4" to="/admin/orders">Xử lý đơn hàng · {summary.data.NEW ?? 0} mới · {summary.data.CONTACT ?? 0} cần liên hệ · {summary.data.overdue} quá hạn →</Link>}
     <ReportFilters period={period} setPeriod={setPeriod}/>
     <Resource request={request}>{data => {
     return <>
       <SalesReport data={data}/>
       {data.guestOrders != null && <p className="sales-caption">Đơn khách vãng lai trong kỳ · {data.guestOrders}</p>}
+      {data.recognizedOrders != null && <p className="sales-caption">Đơn đã ghi nhận kể cả hoàn tiền · {data.recognizedOrders}</p>}
       <div className="dashboard-grid">
         <section className="panel low-stock"><h2>Tiền đã thu · {money(data.collected)}</h2><ul>
           <li><span>COD · {data.codOrders} đơn</span><strong>{money(data.codCollected)}</strong></li>

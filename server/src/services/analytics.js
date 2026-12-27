@@ -7,10 +7,11 @@ const offset = 7 * 3600000
 // Keep the same recognition date and amount as the installed order schema.
 const recognized = Prisma.ProductRefundScalarFieldEnum
 const saleDate = recognized ? Prisma.sql`o."salesRecognizedAt"` : Prisma.sql`o."deliveredAt"`
-const net = recognized ? Prisma.sql`GREATEST(0, o.subtotal - o.discount - COALESCE(
-  (SELECT SUM(amount) FROM "ProductRefund" WHERE "orderId" = o.id), 0))` : Prisma.sql`o."totalAmount"`
+const net = recognized ? Prisma.sql`GREATEST(0, o.subtotal - o.discount - COALESCE(r.refunded, 0))` : Prisma.sql`o."totalAmount"`
+const refunds = recognized ? Prisma.sql`LEFT JOIN (SELECT "orderId", SUM(amount) AS refunded
+  FROM "ProductRefund" GROUP BY "orderId") r ON r."orderId" = o.id` : Prisma.empty
 const sales = Prisma.sql`SELECT o.id, o."userId", o.subtotal, ${saleDate} AS stamp, ${net} AS amount
-  FROM "Order" o WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND ${saleDate} IS NOT NULL`
+  FROM "Order" o ${refunds} WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND ${saleDate} IS NOT NULL`
 
 export async function analytics(from, until) {
   const today = new Date(Math.floor((Date.now()+offset)/day)*day-offset)
@@ -31,11 +32,14 @@ export async function analytics(from, until) {
     prisma.$queryRaw`
       WITH sales AS (${sales}), selected AS (
         SELECT * FROM sales WHERE stamp < (${end} AT TIME ZONE 'UTC') ${range}
-      ), lines AS (
-        SELECT p.id, p.name, c.name AS category, b.name AS brand, i.quantity,
-          i.subtotal * s.amount / NULLIF(s.subtotal,0) AS amount
+      ), totals AS (
+        SELECT i."productId", SUM(i.quantity) AS quantity,
+          SUM(i.subtotal * s.amount / NULLIF(s.subtotal,0)) AS amount
         FROM selected s JOIN "OrderItem" i ON i."orderId" = s.id
-        JOIN "Product" p ON p.id = i."productId"
+        GROUP BY i."productId"
+      ), lines AS (
+        SELECT p.id, p.name, c.name AS category, b.name AS brand, t.quantity, t.amount
+        FROM totals t JOIN "Product" p ON p.id = t."productId"
         JOIN "Category" c ON c.id = p."categoryId" LEFT JOIN "Brand" b ON b.id = p."brandId"
       )
       SELECT 'category' AS kind, category AS name, SUM(quantity)::int AS quantity, SUM(amount) AS amount FROM lines GROUP BY category

@@ -1629,6 +1629,16 @@ dialog::backdrop { backdrop-filter: blur(6px); }
   .quick-categories a:hover, .service-links a:hover, .stat:hover, .cta:hover svg, .product-card:hover img { transform: none; }
 }
 
+.deal-tag { color: var(--color-accent); font-size: .8rem; font-weight: 700; text-align: left; padding: .4rem 0; }
+.deal-tag:hover { text-decoration: underline; }
+.order-detail, .order-review { overflow-wrap: anywhere; min-width: 0; }
+
+.order-events { margin: 1rem .4rem; padding-left: 1.2rem; border-left: 2px solid var(--color-border); }
+.order-events li { position: relative; padding: .35rem 0; }
+.order-events li::before { content: ''; position: absolute; top: .8rem; left: -1.56rem; width: .65rem; height: .65rem; border-radius: 50%; background: var(--color-accent); }
+dialog.review-dialog { width: min(36rem,94vw); max-height: 86dvh; overflow-y: auto; }
+.review-dialog form { min-width: 0; overflow-wrap: anywhere; }
+
 .deal-tag {display:grid;gap:.3rem;padding:.65rem;border-radius:12px;border:1px solid var(--color-border);background:var(--color-muted);overflow-wrap:anywhere;font-size:.85rem}
 .deal-tag strong,.deal-tag button {color:var(--teal);font-weight:750}
 .deal-tag button {text-decoration:underline;text-underline-offset:3px;padding:.45rem .2rem}

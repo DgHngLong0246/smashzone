@@ -187,6 +187,13 @@ model Order {
   userId          String?
   guestHash       String?
   guestEmail      String?
+  reviewStage     String        @default("NEW")
+  nextContactAt   DateTime?
+  holdUntil       DateTime?
+  deliveryEstimate DateTime?
+  history         OrderEvent[]
+  @@index([reviewStage, nextContactAt])
+  @@index([phone, createdAt])
   ward            String?
   user            User?         @relation(fields: [userId], references: [id], onDelete: Restrict)
   orderCode       String        @unique
@@ -396,14 +403,26 @@ model UploadedImage {
 }
 
 model PriceRule {
+  policy    Json?
   key       String @id
   cost      Decimal? @db.Decimal(14,2)
   extra     Decimal @db.Decimal(14,2)
   minimum   Decimal @db.Decimal(14,2)
   margin    Int
   enabled   Boolean
-  policy    Json?
   rates     Int[]
   stack     Boolean @default(false)
   updatedAt DateTime @updatedAt
+}
+
+model OrderEvent {
+  id        String @id @default(cuid())
+  orderId   String
+  order     Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor     String?
+  action    String
+  message   String
+  internal  Json?
+  createdAt DateTime @default(now())
+  @@index([orderId, createdAt])
 }
