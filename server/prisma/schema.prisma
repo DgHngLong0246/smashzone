@@ -210,17 +210,34 @@ model Order {
   paymentMethod   PaymentMethod @default(COD)
   paymentStatus   PaymentStatus @default(PENDING)
   deliveredAt     DateTime?
+  confirmedAt     DateTime?
+  confirmedBy     String?
+  salesRecognizedAt DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   items           OrderItem[]
   payments        Payment[]
+  productRefunds  ProductRefund[]
 
   @@index([userId, createdAt])
   @@unique([userId, idempotencyKey])
   @@unique([guestHash, idempotencyKey])
   @@index([status, createdAt])
   @@index([status, deliveredAt])
+  @@index([salesRecognizedAt])
   @@index([createdAt])
+}
+
+model ProductRefund {
+  recoveredCost Decimal @default(0) @db.Decimal(14, 2)
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reference  String
+  amount     Decimal  @db.Decimal(14, 2)
+  recordedAt DateTime @default(now())
+  recordedBy String
+
+  @@id([orderId, reference])
 }
 
 model Payment {
@@ -248,6 +265,7 @@ model Payment {
 }
 
 model OrderItem {
+  pricing      Json?
   id           String          @id @default(cuid())
   orderId      String
   order        Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
@@ -345,13 +363,16 @@ model Review {
 }
 
 model Coupon {
+  scope      Json?
   code       String   @id
   percent    Int?
   amount     Decimal? @db.Decimal(14, 2)
   minOrder   Decimal  @default(0) @db.Decimal(14, 2)
   maxUses    Int
   used       Int      @default(0)
+  startsAt   DateTime?
   expiresAt  DateTime
+  maxDiscount Decimal? @db.Decimal(14, 2)
   isActive   Boolean  @default(true)
 }
 
@@ -372,4 +393,17 @@ model UploadedImage {
   deleting     Boolean  @default(false)
   deletedAt    DateTime?
   @@index([deletedAt, touchedAt])
+}
+
+model PriceRule {
+  key       String @id
+  cost      Decimal? @db.Decimal(14,2)
+  extra     Decimal @db.Decimal(14,2)
+  minimum   Decimal @db.Decimal(14,2)
+  margin    Int
+  enabled   Boolean
+  policy    Json?
+  rates     Int[]
+  stack     Boolean @default(false)
+  updatedAt DateTime @updatedAt
 }

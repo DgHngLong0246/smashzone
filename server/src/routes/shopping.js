@@ -114,15 +114,26 @@ router.post('/coupon-preview', async (req, res) => {
   const cart = await findCart(prisma, req.user.id)
   const selected = selectCheckoutItems(cart, itemIds, buyQuantity)
   if (selected.some(item => item.quantity > usableStock(item))) throw new HttpError(409, 'Giỏ hàng đã thay đổi.')
-  return ok(res, await couponTotals(prisma, amountFor(applyStringing(selected, stringing)), code))
+  const lines = applyStringing(selected, stringing)
+  return ok(res, await couponTotals(prisma, amountFor(lines), code, false, lines))
 })
 
+const ids = z.array(z.string().min(1).max(255)).max(100)
 const couponBody = z.strictObject({
+  scope: z.strictObject({
+    products: ids, categories: ids, brands: ids, skus: ids,
+    minimum: z.number().int().min(0).max(1e11), margin: z.number().int().min(0).max(99),
+    minStock: z.number().int().min(1), stack: z.boolean(), automatic: z.boolean(),
+  }).optional(),
   percent: z.number().int().min(1).max(100).nullable(), amount: z.number().positive().max(1e10).nullable(),
   minOrder: z.number().min(0).max(1e10), maxUses: z.number().int().min(1).max(1e6),
   expiresAt: z.iso.date().transform(value => new Date(new Date(value + 'T00:00:00+07:00').valueOf() + 86_400_000)),
+  startsAt: z.iso.date().transform(value => new Date(value + 'T00:00:00+07:00')).nullable().optional(),
+  maxDiscount: z.number().min(0.01).max(1e10).nullable().optional(),
   isActive: z.boolean(),
 }).refine(data => Boolean(data.percent) !== Boolean(data.amount), { message: 'Chọn đúng một loại giảm giá.' })
+  .refine(data => !data.startsAt || data.startsAt < data.expiresAt, { message: 'Ngày bắt đầu phải trước hoặc trùng ngày hết hạn.' })
+  .refine(data => !data.maxDiscount || data.percent, { message: 'Mức giảm tối đa chỉ áp dụng cho mã phần trăm.' })
 
 export const adminShopping = Router()
 adminShopping.get('/banners', async (req, res) => sendPage(res, await pageOf(prisma.banner, {
@@ -158,11 +169,13 @@ adminShopping.get('/coupons', async (req, res) => sendPage(res, await pageOf(pri
 })))
 adminShopping.put('/coupons/:code', async (req, res) => {
   const code = couponCodeValue.parse(req.params.code)
+  if (['SZ-KHO','SZ-BEST'].includes(code)) throw new HttpError(409, 'Mã dành riêng cho ưu đãi tồn kho.')
   const data = couponBody.parse(req.body)
   return ok(res, await serializable(async tx => {
     const existing = await tx.coupon.findUnique({ where: { code } })
     if (existing && existing.used > data.maxUses) throw new HttpError(409, 'Giới hạn thấp hơn số lượt đã sử dụng.')
-    return tx.coupon.upsert({ where: { code }, create: { code, ...data }, update: data })
+    const values = { ...data, ...(!data.percent && { maxDiscount: null }) }
+    return tx.coupon.upsert({ where: { code }, create: { code, ...values }, update: values })
   }, ['P2002']))
 })
 adminShopping.get('/reviews', async (req, res) => sendPage(res, await pageOf(prisma.review, {

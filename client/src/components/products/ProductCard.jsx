@@ -1,6 +1,6 @@
 import { Check, GitCompareArrows, ShoppingCart, Sparkles } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { useCart } from '../../contexts/CartContext.jsx'
 import { useStore } from '../../contexts/StoreContext.jsx'
 import { money } from '../../utils/format.js'
@@ -35,13 +35,29 @@ export function ProductImage({ product, index = 0, ...props }) {
 }
 
 /* ─── Price ─────────────────────────────────────────────────────────────────── */
-export function Price({ product }) {
+export function Price({ product, variantId }) {
+  const context = useOutletContext()
+  const { notify } = useStore()
+  const offer = (variantId === undefined && product.featured) || context?.offers?.data?.deals.filter(d => d.product.id === product.id &&
+    (variantId === undefined || d.variantId === (variantId || null))).sort((a,b) => a.final - b.final)[0]
   return (
-    <div className="price">
-      <strong>{money(product.price)}{product.category?.slug === 'cau-long' && ' / ống'}</strong>
-      {Number(product.originalPrice) > Number(product.price) &&
+    <><div className="price">
+      <strong>{money(offer?.price ?? product.price)}{product.category?.slug === 'cau-long' && ' / ống'}</strong>
+      {Number(product.originalPrice) > Number(offer?.price ?? product.price) &&
         <del>{money(product.originalPrice)}</del>}
     </div>
+    {offer && <div className="deal-tag">
+      <strong>{offer.sku && variantId === undefined ? offer.sku + ' · ' : ''}{money(offer.final)} với {offer.code}</strong>
+      <small><b>−{money(offer.saving)}</b> trên {money(offer.price)} · Theo tồn kho
+        {Number(offer.minOrder) > 0 && ' · Đơn từ ' + money(offer.minOrder)}
+        {offer.expiresAt && ' · Đến ' + new Date(+new Date(offer.expiresAt)-1).toLocaleDateString('vi-VN',{ timeZone: 'Asia/Ho_Chi_Minh' })}</small>
+      <div className="button-row">{['Lưu mã','Áp dụng'].map((label,i) =>
+        <button type="button" key={label} onClick={() => {
+          sessionStorage.setItem('sz.offer', offer.code)
+          if (i) sessionStorage.setItem('sz.apply', offer.code)
+          notify(i ? 'Sẽ áp dụng ' + offer.code + ' cho giỏ hàng đủ điều kiện.' : 'Đã lưu mã ' + offer.code)
+        }}>{label}</button>)}</div>
+    </div>}</>
   )
 }
 
@@ -64,8 +80,8 @@ export default function ProductCard({ product, compare }) {
   const { add, loading, pending } = useCart()
   const brand = product.brand
   const discount =
-    Number(product.originalPrice) > Number(product.price)
-      ? Math.round(100 * (1 - product.price / product.originalPrice))
+    !product.hasVariants && Number(product.originalPrice) > Number(product.price)
+      ? Math.floor(100 * (1 - product.price / product.originalPrice))
       : 0
   const detail = '/products/' + product.slug
   const outOfStock = !product.stock
@@ -106,7 +122,7 @@ export default function ProductCard({ product, compare }) {
                 className="solid"
                 disabled={outOfStock || loading || pending}
                 onClick={addProduct}
-                aria-label={'Thêm ' + product.name + ' vào giỏ'}>
+                aria-label={(added ? 'Đã thêm' : outOfStock ? 'Hết hàng' : 'Thêm vào giỏ') + ' ' + product.name}>
                 {added ? <Check size={16} /> : <ShoppingCart size={15} />}
                 {added ? 'Đã thêm' : outOfStock ? 'Hết hàng' : 'Thêm vào giỏ'}
               </button>}

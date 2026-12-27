@@ -11,7 +11,7 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { prisma } from '../config/prisma.js'
 import { authenticate } from '../middleware/auth.js'
-import { checkoutCart, orderInclude, transitionOrder } from '../services/orders.js'
+import { checkoutCart, recordProductRefund, orderInclude, transitionOrder } from '../services/orders.js'
 import { reconcilePayment, recordRefund, requestRefund } from '../services/payments.js'
 import { confirmBankTransfer } from '../services/vietqr.js'
 import { identifier, ok, pageOf, sendPage } from '../utils/http.js'
@@ -45,7 +45,7 @@ router.post('/guest/quote', async (req, res) => {
   const { items } = await guestCart(prisma, body.guestItems)
   const selected = applyStringing(items, body.stringing)
   if (body.code && selected.some(line => line.quantity > usableStock(line))) throw new HttpError(409, 'Sản phẩm không còn đủ tồn kho.')
-  const totals = await couponTotals(prisma, amountFor(selected), body.code)
+  const totals = await couponTotals(prisma, amountFor(selected), body.code, false, selected)
   return ok(res, { ...totals, lines: items.map(item => ({
     ...item, product: presentProduct(item.product), available: usableStock(item) >= item.quantity,
   })) })
@@ -99,8 +99,16 @@ adminOrders.get('/', async (req, res) => {
   return sendPage(res, await pageOf(prisma.order, { page, limit, where: filtersFor(filters), orderBy }))
 })
 adminOrders.get('/:id', async (req, res) => ok(res, await prisma.order.findUniqueOrThrow({
-  where: { id: identifier.parse(req.params.id) }, include: orderInclude,
+  where: { id: identifier.parse(req.params.id) }, include: { ...orderInclude, productRefunds: true },
 })))
+adminOrders.post('/:id/product-refunds', async (req, res) => {
+  const input = z.strictObject({
+    reference: z.string().trim().min(4).max(120).toUpperCase(),
+    recoveredCost: z.string().regex(/^\d{1,12}$/).default("0"),
+    amount: z.string().regex(/^\d{1,12}(?:\.\d{1,2})?$/),
+  }).parse(req.body)
+  return ok(res, await recordProductRefund(identifier.parse(req.params.id), input, req.user.id))
+})
 adminOrders.patch('/:id/status', async (req, res) => ok(res, await transitionOrder(
   identifier.parse(req.params.id), statusWrite.parse(req.body).status,
 )))

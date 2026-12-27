@@ -102,6 +102,14 @@ export function OrderDetail({ guest = false, admin = false }) {
     }
   }
 
+  async function updateSales(endpoint, data, message) {
+    setPending(true)
+    try {
+      await api.post(path + endpoint, data)
+      notify(message)
+      request.reload()
+    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
+  }
   async function paymentUpdate(payment, action, data) {
     setPending(true)
     try {
@@ -161,6 +169,23 @@ export function OrderDetail({ guest = false, admin = false }) {
         )}
         {admin && order.transferConfirmedAt && <p>Đã nhận chuyển khoản · {formatDateTime(order.transferConfirmedAt)} · {order.transferReference}</p>}
         {!admin && <PaymentAction order={order} />}
+        {admin && order.salesRecognizedAt && <section className="panel form-stack">
+          <h2>Doanh số và hoàn tiền</h2>
+          <p>Ghi nhận doanh số lúc {formatDateTime(order.salesRecognizedAt)}</p>
+          {order.productRefunds.map(refund => <p key={refund.reference}>
+            {refund.reference} · {money(refund.amount)} · Thu hồi vốn {money(refund.recoveredCost)} · {formatDateTime(refund.recordedAt)}
+          </p>)}
+          {order.paymentStatus === 'PAID' && <form className="toolbar order-search" onSubmit={event => {
+            event.preventDefault()
+            const data = Object.fromEntries(new FormData(event.currentTarget))
+            updateSales('/product-refunds', data, 'Đã ghi nhận tiền sản phẩm đã hoàn.')
+          }}>
+            <label className="field">Mã giao dịch hoàn tiền<input name="reference" required minLength="4" maxLength="120" /></label>
+            <label className="field">Tiền sản phẩm đã hoàn (₫)<input name="amount" type="number" min="0.01" step="0.01" required /></label>
+            <label className="field">Giá vốn hàng thu hồi khi đổi trả (₫)<input name="recoveredCost" type="number" min="0" required defaultValue="0" /></label>
+            <button className="outline" disabled={pending}>Ghi nhận khoản đã hoàn</button>
+          </form>}
+        </section>}
         {admin && order.payments.length > 0 && <section className="form-stack">
           <h2>Lịch sử giao dịch VNPAY</h2>
           {order.payments.map(payment => <article key={payment.id} className="payment form-stack">

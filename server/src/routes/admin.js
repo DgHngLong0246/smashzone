@@ -1,3 +1,4 @@
+import { pricing } from './promotions.js'
 import { analytics } from '../services/analytics.js'
 import { Router } from 'express'
 import { Prisma } from '@prisma/client'
@@ -15,6 +16,7 @@ import { adminShopping } from './shopping.js'
 
 const router = Router()
 router.use(authenticate, adminOnly)
+router.use('/pricing', pricing)
 router.use('/products', adminProducts)
 router.use('/categories', adminCategories)
 router.use('/orders', adminOrders)
@@ -67,7 +69,10 @@ router.get('/dashboard', async (req, res) => {
     prisma.user.count({ where: { role: 'USER' } }),
     prisma.order.count({ where: { userId: null, createdAt: between } }),
     prisma.order.groupBy({ by: ['status', 'paymentMethod'], where: { createdAt: between }, _count: { _all: true } }),
-    prisma.order.aggregate({ where: delivered, _sum: { totalAmount: true } }),
+    prisma.$queryRaw`
+      SELECT COALESCE(SUM(o."totalAmount" - COALESCE((SELECT SUM(amount) FROM "ProductRefund" WHERE "orderId" = o.id),0)),0) AS amount
+      FROM "Order" o WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' ${dateSql}
+    `,
     prisma.order.aggregate({ where: { ...delivered, paymentMethod: 'COD', paymentStatus: 'PAID' }, _sum: { totalAmount: true } }),
     prisma.payment.aggregate({
       where: { status: 'PAID', applied: true, paidAt: between, order: { status: { not: 'CANCELLED' } } },
@@ -104,7 +109,7 @@ router.get('/dashboard', async (req, res) => {
       select: { id: true, orderCode: true, status: true, totalAmount: true, createdAt: true, paymentMethod: true, paymentStatus: true },
     }),
     prisma.$queryRaw`
-      SELECT to_char(o."deliveredAt" + INTERVAL '7 hours', 'YYYY-MM') AS month, SUM(o."totalAmount") AS amount
+      SELECT to_char(o."deliveredAt" + INTERVAL '7 hours', 'YYYY-MM') AS month, SUM(o."totalAmount" - COALESCE((SELECT SUM(amount) FROM "ProductRefund" WHERE "orderId" = o.id),0)) AS amount
       FROM "Order" o
       WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND o."deliveredAt" >= (${new Date(first.valueOf() - 7 * 3_600_000)} AT TIME ZONE 'UTC') ${dateSql}
       GROUP BY 1
@@ -124,7 +129,7 @@ router.get('/dashboard', async (req, res) => {
   return ok(res, {
     products, users, guestOrders, orders: count(() => true), pending: count(row => row.status === 'PENDING'),
     delivered: count(row => row.status === 'DELIVERED'), cancelled: count(row => row.status === 'CANCELLED'),
-    revenue: revenue._sum.totalAmount ?? '0', collected: codCollected.add(onlineCollected).add(transferCollected),
+    revenue: revenue[0].amount, collected: codCollected.add(onlineCollected).add(transferCollected),
     codCollected, onlineCollected, codOrders: count(row => row.paymentMethod === 'COD'),
     onlineOrders: count(row => row.paymentMethod === 'VNPAY'), transferCollected,
     transferOrders: count(row => row.paymentMethod === 'VIETQR'), bestSellers,

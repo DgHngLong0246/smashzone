@@ -1,3 +1,5 @@
+import { usePromotion } from '../../hooks/usePromotion.js'
+import { useAuth } from '../../contexts/AuthContext.jsx'
 import { Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import CartSummary from '../../components/cart/CartSummary.jsx'
@@ -12,6 +14,7 @@ export default function Cart() {
   const cart = useCart()
   const { notify } = useStore()
   const selected = cart.lines.filter(line => !cart.excluded.includes(cartLineKey(line)))
+  const promo = usePromotion(selected, Boolean(useAuth().user))
   const selection = new URLSearchParams(selected.map(line => ['item', cartLineKey(line)])).toString()
 
   async function change(line, quantity) {
@@ -44,7 +47,12 @@ export default function Cart() {
             </div>
           </article>
         })}
-      </div><CartSummary {...checkoutTotals(selected)}>{!selected.length
+      </div><CartSummary {...(promo.data ?? checkoutTotals(selected))}>
+        {promo.best && <button className="outline" onClick={() => promo.apply('SZ-BEST')}>Áp dụng mã tốt nhất · {promo.best.couponCode} (−{money(promo.best.discount)})</button>}
+        {promo.pending && <p role="status">Đang tính lại ưu đãi…</p>}
+        {promo.error && <p role="alert">{promo.error}</p>}
+        {promo.code && <button className="outline" onClick={() => promo.apply('')}>Bỏ mã {promo.data?.couponCode}</button>}
+        {!selected.length
         ? <p>Chọn sản phẩm cần thanh toán.</p>
         : selected.some(line => !line.available) ? <p>Điều chỉnh hoặc bỏ chọn sản phẩm không khả dụng để tiếp tục.</p>
           : <Link className="solid" to={'/checkout?' + selection}

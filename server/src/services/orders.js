@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { HttpError } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
+import { Prisma } from '@prisma/client'
+import { priceLines, snapshot } from './pricing.js'
 import { guestCart } from './guest.js'
 import { amountFor, applyStringing, findCart, selectCheckoutItems, unitPrice, usableStock } from './cart.js'
 import { paymentDraft, requireVnpay, vnpayAmount } from './vnpay.js'
@@ -56,7 +58,12 @@ export function checkoutCart(userId, { guestHash, guestItems, idempotencyKey, it
     }
     const cart = guestHash ? await guestCart(tx, guestItems) : await findCart(tx, userId)
     const selected = applyStringing(selectCheckoutItems(cart, itemIds, buyQuantity), stringing)
-    const totals = await couponTotals(tx, amountFor(selected), couponCode, true)
+    const prices = await priceLines(tx, selected)
+    if (prices.some(p => p.rule?.enabled && p.floor && p.price.lt(p.floor))) {
+      throw new HttpError(409, 'Có sản phẩm cần cửa hàng kiểm tra lại giá bán. Vui lòng liên hệ hỗ trợ.')
+    }
+    const shares = []
+    const totals = await couponTotals(tx, amountFor(selected), couponCode, true, selected, prices, shares)
     if (expected) {
       const reviewed = new Map(expected.items.map(item => [item.id, item]))
       if (reviewed.size !== selected.length || !totals.totalAmount.eq(expected.total) || selected.some(item => {
@@ -84,7 +91,8 @@ export function checkoutCart(userId, { guestHash, guestItems, idempotencyKey, it
       data: {
         ...shipping, ...totals, userId, guestHash, idempotencyKey, requestHash, transferQrUrl, orderCode: 'SZ-' + randomUUID().replaceAll('-', '').toUpperCase(),
         ...(online && { payments: { create: paymentDraft(totals.totalAmount, ip) } }),
-        items: { create: items.map(item => ({
+        items: { create: items.map((item, index) => ({
+          pricing: snapshot(item, prices[index], shares[index]),
           productId: item.productId, variantId: item.variantId, quantity: item.quantity,
           productName: item.product.name,
           variantLabel: item.variant ? Object.entries(item.variant.options).map(([name, value]) => name + ' ' + value).join(', ') : null,
@@ -147,4 +155,30 @@ export async function changeOrder(tx, id, status, ownerId) {
     }
   }
   return tx.order.findUniqueOrThrow({ where: { id }, include: orderInclude })
+}
+
+export function recordProductRefund(orderId, { reference, amount, recoveredCost = 0 }, recordedBy) {
+  return serializable(async tx => {
+    const value = new Prisma.Decimal(amount)
+    if (value.lte(0)) throw new HttpError(400, 'Số tiền hoàn phải lớn hơn 0.')
+    const existing = await tx.productRefund.findUnique({ where: { orderId_reference: { orderId, reference } } })
+    if (existing) {
+      if (!existing.amount.eq(value) || !existing.recoveredCost.eq(recoveredCost)) throw new HttpError(409, 'Mã hoàn tiền đã được dùng với số tiền khác.')
+      return existing
+    }
+    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } })
+    if (!order.salesRecognizedAt || order.paymentStatus !== 'PAID') {
+      throw new HttpError(409, 'Chỉ ghi hoàn tiền sản phẩm cho đơn đã ghi nhận doanh số và còn số tiền có thể hoàn.')
+    }
+    const { _sum } = await tx.productRefund.aggregate({ where: { orderId }, _sum: { amount: true, recoveredCost: true } })
+    const items = await tx.orderItem.findMany({ where: { orderId }, select: { pricing: true } })
+    const capital = items.reduce((sum, i) => sum.add(new Prisma.Decimal(i.pricing?.unitCost ?? 0).mul(i.pricing?.quantity ?? 0)), new Prisma.Decimal(0))
+    if (capital.lt(new Prisma.Decimal(recoveredCost).add(_sum.recoveredCost ?? 0))) {
+      throw new HttpError(400, 'Giá trị thu hồi vượt vốn đã ghi nhận.')
+    }
+    if (value.add(_sum.amount ?? 0).gt(order.subtotal.sub(order.discount))) {
+      throw new HttpError(400, 'Tổng tiền hoàn vượt quá tiền sản phẩm sau giảm giá.')
+    }
+    return tx.productRefund.create({ data: { orderId, reference, amount: value, recoveredCost, recordedBy } })
+  }, ['P2002'])
 }

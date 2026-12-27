@@ -7,13 +7,16 @@ import { money, formatDate } from '../../utils/format.js'
 
 export function ManageCoupons() {
   const path = '/admin/shopping/coupons'
+  const inventory = useResource('/admin/pricing')
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState(null)
+  const [type, setType] = useState('percent')
   const [pending, setPending] = useState(false)
   const request = useResource(path, { page })
   const { notify } = useStore()
   async function submit(event) {
     event.preventDefault()
+    if (!inventory.data) return notify('Chưa tải được danh sách sản phẩm.', 'error')
     const fields = new FormData(event.currentTarget)
     const percent = fields.get('type') === 'percent'
     const value = Number(fields.get('value'))
@@ -22,22 +25,50 @@ export function ManageCoupons() {
       await api.put(path + '/' + encodeURIComponent(fields.get('code').trim()), {
         percent: percent ? value : null, amount: percent ? null : value,
         minOrder: Number(fields.get('minOrder')), maxUses: Number(fields.get('maxUses')),
-        expiresAt: fields.get('expiresAt'), isActive: fields.has('active'),
+        scope: {
+          products: fields.getAll('products'), categories: fields.getAll('categories'), brands: fields.getAll('brands'), skus: fields.getAll('skus'),
+          minStock: +fields.get('minStock'), minimum: +fields.get('minimum'), margin: +fields.get('margin'),
+          automatic: fields.has('automatic'), stack: fields.has('stack'),
+        },
+        startsAt: fields.get('startsAt') || null, expiresAt: fields.get('expiresAt'),
+        maxDiscount: percent && fields.get('maxDiscount') ? Number(fields.get('maxDiscount')) : null,
+        isActive: fields.has('active'),
       })
       setEditing(null)
       request.reload()
       notify('Đã lưu mã ưu đãi.')
     } catch (error) { notify(error.fields?.[0]?.message ?? error.message, 'error') } finally { setPending(false) }
   }
-  const expiresAt = editing?.expiresAt && new Date(new Date(editing.expiresAt).valueOf() + 7 * 3_600_000 - 1).toISOString().slice(0, 10)
-  return <Page title="Mã ưu đãi" actions={<button type="button" className="outline" onClick={() => setEditing({})}>Thêm mã</button>}>
+  function edit(coupon) {
+    setType(coupon.percent ? 'percent' : coupon.amount ? 'amount' : 'percent')
+    setEditing(coupon)
+  }
+  const dateInput = (value, offset = 0) => value ? new Date(new Date(value).valueOf() + 7 * 3_600_000 + offset).toISOString().slice(0, 10) : ''
+  return <Page title="Mã ưu đãi" actions={<button type="button" className="outline" disabled={pending} onClick={() => edit({})}>Thêm mã</button>}>
     {editing && <form key={editing.code ?? 'new'} className="panel form-stack" onSubmit={submit}>
-      <label className="field">Mã<input name="code" defaultValue={editing.code} readOnly={Boolean(editing.code)} required pattern="[a-zA-Z0-9_-]{2,32}" /></label>
-      <label className="field">Loại<select name="type" defaultValue={editing.amount ? 'amount' : 'percent'}><option value="percent">Phần trăm</option><option value="amount">Số tiền</option></select></label>
-      <label className="field">Giá trị giảm<input name="value" type="number" min="0.01" step="0.01" required defaultValue={editing.percent ?? editing.amount} /></label>
+      <label className="field">Mã<input name="code" defaultValue={editing.code} readOnly={Boolean(editing.code)} required pattern={'[a-zA-Z0-9_\\-]{2,32}'} /></label>
+      <label className="field">Loại<select name="type" value={type} onChange={event => setType(event.target.value)}><option value="percent">Phần trăm</option><option value="amount">Số tiền</option></select></label>
+      <label className="field">Giá trị giảm<input name="value" type="number" min={type === 'percent' ? 1 : 0.01} max={type === 'percent' ? 100 : 1e10} step={type === 'percent' ? 1 : 0.01} required defaultValue={editing.percent ?? editing.amount} /></label>
+      {type === 'percent' && <label className="field">Mức giảm tối đa (₫)<input name="maxDiscount" type="number" min="0.01" step="0.01" max={1e10} defaultValue={editing.maxDiscount ?? ''} /></label>}
       <label className="field">Giá trị đơn tối thiểu<input name="minOrder" type="number" min="0" step="0.01" required defaultValue={editing.minOrder ?? 0} /></label>
       <label className="field">Giới hạn lượt<input name="maxUses" type="number" min="1" required defaultValue={editing.maxUses} /></label>
-      <label className="field">Dùng đến hết ngày<input name="expiresAt" type="date" required defaultValue={expiresAt} /></label>
+      <details><summary>Điều kiện áp dụng và gợi ý mã</summary>
+        <p>Để trống để áp dụng cho mọi dòng đủ điều kiện. Các nhóm đã chọn phải đồng thời thỏa mãn.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {inventory.data && [['products','Sản phẩm','productId','name'],['categories','Danh mục','categoryId','category'],
+            ['brands','Thương hiệu','brandId','brand'],['skus','Mẫu / SKU','key','sku']].map(([k,label,id,title]) =>
+            <label key={k} className="field">{label}<select multiple name={k} defaultValue={editing.scope?.[k] ?? []}>
+              {[...new Map(inventory.data.rows.filter(r => r[id]).map(r => [r[id],r[title] || r.name]))].map(([value,text]) =>
+                <option key={value} value={value}>{text}</option>)}</select></label>)}
+          <label className="field">Tồn từ<input name="minStock" type="number" min="1" required defaultValue={editing.scope?.minStock ?? 1} /></label>
+          <label className="field">Lãi tối thiểu (₫)<input type="number" min="0" name="minimum" defaultValue={editing.scope?.minimum ?? 0} /></label>
+          <label className="field">Biên tối thiểu (%)<input type="number" min="0" max="99" name="margin" defaultValue={editing.scope?.margin ?? 0} /></label>
+          <label><input name="automatic" type="checkbox" defaultChecked={editing.scope?.automatic ?? true} /> Gợi ý trong mã tốt nhất</label>
+          <label><input name="stack" type="checkbox" defaultChecked={editing.scope?.stack} /> Cho phép trên giá đã giảm nếu SKU cho phép</label>
+        </div>
+      </details>
+      <label className="field">Ngày bắt đầu (không bắt buộc)<input name="startsAt" type="date" defaultValue={dateInput(editing.startsAt)} /></label>
+      <label className="field">Dùng đến hết ngày<input name="expiresAt" type="date" required defaultValue={dateInput(editing.expiresAt, -1)} /></label>
       <label><input name="active" type="checkbox" defaultChecked={editing.isActive ?? true} /> Đang áp dụng</label>
       <div className="button-row"><button className="solid" disabled={pending}>Lưu mã</button><button type="button" className="outline" onClick={() => setEditing(null)}>Đóng</button></div>
     </form>}
@@ -45,7 +76,7 @@ export function ManageCoupons() {
       {items.length ? <ul className="form-stack">{items.map(item => <li key={item.code} className="panel form-stack">
         <strong>{item.code} · {item.percent ? item.percent + '%' : money(item.amount)}</strong>
         <p>Đã dùng {item.used}/{item.maxUses} · {item.isActive ? 'Đang bật' : 'Đã tắt'}</p>
-        <button type="button" className="outline self-start" onClick={() => setEditing(item)}>Sửa</button>
+        <button type="button" className="outline self-start" disabled={pending} onClick={() => edit(item)}>Sửa</button>
       </li>)}</ul> : <Empty title="Chưa có mã ưu đãi" />}
       <Pagination meta={meta} onPage={setPage} />
     </>}</Resource>

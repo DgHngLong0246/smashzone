@@ -28,6 +28,7 @@ test('guest checkout, recovery, privacy, inventory, payments and revenue', async
     expected: { total: Number(quote.totalAmount), items: [{ id: quote.lines[0].id, quantity: 1, unitPrice: 2000000 }] } }
   expectStatus(await post('', { ...body, expected: { ...body.expected, total: 1 } }), 409)
   expectStatus(await post('', { ...body, expected: { ...body.expected, items: [{ ...body.expected.items[0], stock: 3 }] } }), 409)
+  await prisma.priceRule.create({ data: { key: JSON.stringify([p.id, null]), cost: 50000, extra: 0, minimum: 1, margin: 5, enabled: true, rates: [3,5,10,15,20] } })
   await prisma.coupon.create({ data: { code: 'QA10', percent: 10, maxUses: 5, expiresAt: new Date('2099-01-01') } })
   const deal = expectStatus(await post('/quote', { guestItems, code: 'QA10' }), 200)
   assert.equal(deal.discount, '200000')
@@ -79,6 +80,17 @@ test('guest checkout, recovery, privacy, inventory, payments and revenue', async
   assert.equal(dashboard.revenue, '1800000')
   assert.equal(dashboard.insights.customers.length, 0)
   await prisma.product.update({ where: { id: p.id }, data: { stock: 3, stringing: { strings: ['BG65'], min: 18, max: 30, fee: 100000 } } })
+  const report = async () => expectStatus(await request('/admin/pricing',{ cookie:admin }),200).sales.profit
+  assert.equal(await report(),'1750000')
+  const refund = (reference,amount,recoveredCost='0') => request('/admin/orders/'+sale.id+'/product-refunds',
+    { method:'POST', cookie:admin, body:{reference,amount,recoveredCost} })
+  expectStatus(await refund('FIRST','200000'),200)
+  expectStatus(await refund('FIRST','200000'),200)
+  assert.equal(await report(),'1550000')
+  assert.equal(expectStatus(await request('/admin/dashboard', { cookie:admin }),200).revenue,'1600000')
+  expectStatus(await refund('EXCESS','1600001'),400)
+  expectStatus(await refund('RETURN','1600000','50000'),200)
+  assert.equal(await report(),'0')
   const stringing = [{ itemId: quote.lines[0].id, type: 'BG65', tension: 24 }]
   const qr = expectStatus(await post('', { ...body, idempotencyKey: randomUUID(), couponCode: undefined, stringing,
     paymentMethod: 'VIETQR', expected: { total: 2100000, items: [{ ...body.expected.items[0], unitPrice: 2100000 }] } }), 201)

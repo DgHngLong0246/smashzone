@@ -10,6 +10,8 @@ import { WishlistProvider } from './contexts/WishlistContext.jsx'
 import { AdminRoute, ProtectedRoute } from './routes/Access.jsx'
 import { About, Brands, Contact, Policy } from './pages/public/InfoPages.jsx'
 
+const Promotions = lazy(() => import('./pages/admin/Promotions.jsx'))
+const Offers = lazy(() => import('./pages/public/Offers.jsx'))
 const Home = lazy(() => import('./pages/public/Home.jsx'))
 const Catalog = lazy(() => import('./pages/public/Catalog.jsx'))
 const ProductDetail = lazy(() => import('./pages/public/ProductDetail.jsx'))
@@ -43,7 +45,7 @@ const accountLinks = [
 const adminLinks = [
   ['/admin', 'Tổng quan'], ['/admin/products', 'Sản phẩm'], ['/admin/orders', 'Đơn hàng'],
   ['/admin/users', 'Người dùng'], ['/admin/categories', 'Danh mục'], ['/admin/brands', 'Thương hiệu'],
-  ['/admin/coupons', 'Mã ưu đãi'], ['/admin/reviews', 'Đánh giá'],
+  ['/admin/promotions', 'Giá vốn & ưu đãi'], ['/admin/coupons', 'Mã ưu đãi'], ['/admin/reviews', 'Đánh giá'],
   ['/admin/banners', 'Banner'],
 ]
 
@@ -54,6 +56,7 @@ export default function App() {
         <Routes>
           <Route element={<StoreLayout />}>
             <Route index element={<Home />} />
+            <Route path="offers" element={<Offers />} />
             <Route path="demo" element={<Demo />} />
             <Route path="products" element={<Catalog />} />
             <Route path="products/all" element={<Catalog />} />
@@ -68,11 +71,11 @@ export default function App() {
             <Route path="login" element={<AuthPage key="login" />} />
             <Route path="register" element={<AuthPage key="register" registering />} />
             <Route path="change-password" element={<ChangePassword />} />
-            <Route path="checkout" element={<Checkout />} />
             <Route path="track-order" element={<TrackOrder />} />
             <Route path="order-success/:id" element={<OrderDetail guest />} />
-            <Route path="payment-result" element={<PaymentResult />} />
-            <Route element={<ProtectedRoute />}>
+              <Route path="checkout" element={<Checkout />} />
+              <Route path="payment-result" element={<PaymentResult />} />
+              <Route element={<ProtectedRoute />}>
               <Route path="account" element={<SectionLayout label="Tài khoản" links={accountLinks} />}>
                 <Route index element={<Profile />} />
                 <Route path="orders" element={<MyOrders />} />
@@ -92,6 +95,7 @@ export default function App() {
                   <Route path="users" element={<ManageUsers />} />
                   <Route path="categories" element={<ManageRecords key="categories" collection="categories" />} />
                   <Route path="brands" element={<ManageRecords key="brands" collection="brands" />} />
+                  <Route path="promotions" element={<Promotions />} />
                   <Route path="coupons" element={<ManageCoupons />} />
                   <Route path="reviews" element={<ManageReviews />} />
                   <Route path="banners" element={<ManageBanners />} />

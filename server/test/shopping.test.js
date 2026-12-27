@@ -57,6 +57,7 @@ test('shopping tools, product composition, inventory snapshots and asset safety'
   expectStatus(await shop(wishlist, 'DELETE'), 200)
   assert.equal((await shop('/shopping/wishlist')).data.length, 0)
 
+  await prisma.priceRule.create({ data: { key: JSON.stringify([racket.id, null]), cost: 50000, extra: 0, minimum: 1, margin: 5, enabled: true, rates: [3,5,10,15,20] } })
   const coupon = { percent: 10, amount: null, minOrder: 100000, maxUses: 1, expiresAt: '2099-12-31', isActive: true }
   expectStatus(await manage('/admin/shopping/coupons/TEST-10', 'PUT', coupon), 200)
   expectStatus(await manage('/admin/shopping/coupons/EXPIRED', 'PUT', { ...coupon, expiresAt: '2020-01-01' }), 200)

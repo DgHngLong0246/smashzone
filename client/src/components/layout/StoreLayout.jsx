@@ -118,7 +118,9 @@ function SearchForm() {
 export default function StoreLayout() {
   const { user } = useAuth()
   const { count, added } = useCart()
-  const { pathname, search } = useLocation()
+  const { pathname } = useLocation()
+  const offers = useResource(pathname === '/offers' ? '/offers' :
+    (pathname === '/' || /^\/(products|categories|account\/wishlist)/.test(pathname)) ? '/offers?compact=1' : null)
   const categories = useResource('/categories', { limit: 100 }, true)
   const payments = useResource('/payments/methods')
   const menu = useRef(null)
@@ -129,7 +131,7 @@ export default function StoreLayout() {
       onClick={event => { if (event.target.closest('a')) menu.current?.close() }}>
       <NavLink to="/"><House size={17} />Trang chủ</NavLink>
       <details className="category-menu" key={pathname}>
-        <summary className={pathname.startsWith('/products') && !new URLSearchParams(search).has('promo') ? 'current' : undefined}><Package size={17} />Sản phẩm <ChevronDown size={14} aria-hidden="true" /></summary>
+        <summary className={/^\/(products|categories)(\/|$)/.test(pathname) ? 'current' : undefined}><Package size={17} />Sản phẩm <ChevronDown size={14} aria-hidden="true" /></summary>
         <ul>
           <li><Link to="/products" onClick={event => { event.currentTarget.closest('details').open = false }}>Khám phá danh mục</Link></li>
           {categories.data?.map(category =>
@@ -141,10 +143,7 @@ export default function StoreLayout() {
             </li>)}
         </ul>
       </details>
-      <Link to="/products?promo=true"
-        aria-current={pathname === '/products' && new URLSearchParams(search).get('promo') === 'true' ? 'page' : undefined}>
-        <Flame size={17} />Khuyến mãi
-      </Link>
+      <NavLink to="/offers"><Flame size={17} />Khuyến mãi</NavLink>
       <NavLink to="/contact"><MessageCircle size={17} />Liên hệ</NavLink>
     </nav>
   )
@@ -210,7 +209,7 @@ export default function StoreLayout() {
         </div>
       </header>
 
-      <main className="grow"><Outlet /></main>
+      <main className="grow"><Outlet context={{ categories, offers }} /></main>
 
       <footer className="site-footer">
         <div className="wrap">
@@ -232,7 +231,7 @@ export default function StoreLayout() {
               <nav aria-label="Cửa hàng">
                 <Link to="/products/all">Tất cả sản phẩm</Link>
                 <Link to="/products">Danh mục sản phẩm</Link>
-                <Link to="/products?promo=true">Khuyến mãi</Link>
+                <Link to="/offers">Khuyến mãi</Link>
                 <Link to="/brands">Thương hiệu</Link>
                 <Link to="/about">Giới thiệu</Link>
               </nav>

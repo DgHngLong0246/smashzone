@@ -1,3 +1,4 @@
+import { usePromotion } from '../../hooks/usePromotion.js'
 import { z } from 'zod'
 import { Banknote } from 'lucide-react'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -38,9 +39,6 @@ function CheckoutForm({ user }) {
   const [params] = useSearchParams()
   const methods = useResource('/payments/methods')
   const addresses = useResource(user ? '/shopping/addresses' : null)
-  const [coupon, setCoupon] = useState(null)
-  const [couponMessage, setCouponMessage] = useState('')
-  const [checkingCoupon, setCheckingCoupon] = useState(false)
   const [services, setServices] = useState({})
   const [recovering, setRecovering] = useState(false)
   const [, refreshReview] = useState(0)
@@ -85,8 +83,6 @@ function CheckoutForm({ user }) {
     resolver: zodResolver(schema), defaultValues: { recipientName: user?.name ?? '', phone: user?.phone ?? '', note: '', paymentMethod: 'COD' },
   })
   const { register, handleSubmit, formState: { errors, isSubmitting } } = form
-  const lineSignature = JSON.stringify(lines.map(line => [line.id, line.quantity, unitPrice(line), line.stringing]))
-  const appliedCoupon = coupon?.lineSignature === lineSignature ? coupon : null
   const canOrder = Boolean(user || verified) && lines.length > 0 && (!requested.length || requested.length === lines.length) && (!buyQuantity || selected[0]?.quantity >= buyQuantity) && lines.every(line => line.available)
   const savedReview = readCheckoutReview(selection)
   const currentReview = reviewLines(reviewedLines)
@@ -97,7 +93,10 @@ function CheckoutForm({ user }) {
       || previous.available !== line.available)
   })
   const needsReview = reviewRequired || changedLines.length > 0
-  const totals = appliedCoupon?.data ?? checkoutTotals(lines)
+  const promo = usePromotion(lines, Boolean(user), stringing, buyQuantity, canOrder)
+  const appliedCoupon = promo.data
+  const checkingCoupon = promo.pending
+  const totals = appliedCoupon ?? checkoutTotals(lines)
 
   function fillAddress(address) {
     if (!address) return
@@ -132,21 +131,14 @@ function CheckoutForm({ user }) {
     } finally { setRecovering(false) }
   }
 
-  async function checkCoupon(event) {
+  function checkCoupon(event) {
     event.preventDefault()
-    const code = new FormData(event.currentTarget).get('code').trim().toUpperCase()
-    setCheckingCoupon(true)
-    setCoupon(null)
-    setCouponMessage('')
-    try {
-      const { data } = await api.post(user ? '/shopping/coupon-preview' : '/orders/guest/quote', !user ? { code, guestItems, stringing } : { code, itemIds: lines.map(line => line.id), buyQuantity, stringing })
-      setCoupon({ code: data.couponCode, data, lineSignature })
-      setCouponMessage('Đã áp dụng ' + data.couponCode + ' · tiết kiệm ' + money(data.discount))
-    } catch (error) { setCouponMessage(error.message) } finally { setCheckingCoupon(false) }
+    const code = event.nativeEvent.submitter?.value === 'best' ? 'SZ-BEST' : new FormData(event.currentTarget).get('code').trim().toUpperCase()
+    promo.apply(code)
   }
 
   async function submit(values) {
-    if (!canOrder || needsReview || methods.loading) return
+    if (!canOrder || needsReview || methods.loading || checkingCoupon || promo.error) return
     if (recent && !attempt.current) return recover()
     try {
       const expected = {
@@ -156,7 +148,7 @@ function CheckoutForm({ user }) {
       }
       const body = { ...values, ...(!user ? { guestItems, guestEmail: values.guestEmail || undefined }
           : { itemIds: lines.map(line => line.id).sort(), buyQuantity }), stringing,
-        ...(appliedCoupon && { couponCode: appliedCoupon.code }),
+        ...(appliedCoupon && { couponCode: appliedCoupon.couponCode }),
         ...((!user || methods.data?.checkoutReview) && { expected }) }
       const signature = JSON.stringify(body)
       if (recent && attempt.current?.signature !== signature) return recover()
@@ -166,6 +158,7 @@ function CheckoutForm({ user }) {
       remember(attempt.current.key)
       const order = await cart.checkout({ ...body, idempotencyKey: attempt.current.key })
       remember(null)
+      sessionStorage.removeItem('sz.apply')
       if (order.paymentMethod === 'VNPAY') {
         try {
           const { data } = await api.post(!user ? '/orders/guest/' + order.id + '/pay' : '/payments/vnpay/' + order.id + '/create')
@@ -185,8 +178,7 @@ function CheckoutForm({ user }) {
         remember(null)
       }
       if (error.status === 409) {
-        setCoupon(null)
-        setCouponMessage('')
+        promo.apply('')
         setReviewRequired(true)
         updateQuote(v => v + 1)
         cart.refresh()
@@ -274,17 +266,20 @@ function CheckoutForm({ user }) {
           <span><span className="block w-14"><ProductImage product={line.product} sizes="56px" /></span>{line.product.name} {variantLabel(line.variant)} × {line.quantity}<small className="block">{money(unitPrice(line))}/sản phẩm {line.stringing && '· ' + line.stringing.type + ' ' + line.stringing.tension + ' lb'}</small></span><strong>{money(line.quantity * unitPrice(line))}</strong>
         </li>)}</ul>
           <form className="form-stack" onSubmit={checkCoupon}>
-            <label className="field">Mã ưu đãi<input name="code" required minLength="2" maxLength="32" /></label>
+            <label className="field">Mã ưu đãi<input name="code" defaultValue={sessionStorage.getItem('sz.offer') ?? ''} required minLength="2" maxLength="32" /></label>
             <div className="button-row"><button className="outline" disabled={!canOrder || checkingCoupon || isSubmitting}>Áp dụng</button>
-              {appliedCoupon && <button type="button" className="outline" disabled={isSubmitting} onClick={event => {
-                event.currentTarget.form.reset()
-                setCoupon(null)
-                setCouponMessage('')
+              <button className="outline" formNoValidate value="best" disabled={!canOrder || checkingCoupon || isSubmitting}>Áp dụng mã tốt nhất{promo.best && ' · ' + promo.best.couponCode + ' (−' + money(promo.best.discount) + ')'}</button>
+              {promo.code && <button type="button" className="outline" disabled={isSubmitting} onClick={event => {
+                sessionStorage.removeItem('sz.offer')
+                event.currentTarget.form.elements.code.value = ''
+                promo.apply('')
               }}>Bỏ mã</button>}</div>
-            {couponMessage && (!coupon || appliedCoupon) && <p role="status">{couponMessage}</p>}
+            {checkingCoupon && <p role="status">Đang tính lại ưu đãi…</p>}
+            {promo.error && <p className="form-error" role="alert">{promo.error} Hãy bỏ hoặc thay mã để tiếp tục.</p>}
+            {appliedCoupon && <p role="status">Đã áp dụng {appliedCoupon.couponCode} · tiết kiệm {money(appliedCoupon.discount)}</p>}
           </form>
           <Link to="/cart">Sửa giỏ hàng</Link>
-          <button form="shipping-form" className="solid checkout-submit" disabled={!canOrder || needsReview || methods.loading || isSubmitting || cart.pending || checkingCoupon || recovering}>
+          <button form="shipping-form" className="solid checkout-submit" disabled={!canOrder || needsReview || methods.loading || isSubmitting || cart.pending || checkingCoupon || Boolean(promo.error) || recovering}>
             {isSubmitting ? 'Đang đặt hàng…' : 'Đặt hàng'}
           </button>
         </CartSummary>

@@ -69,7 +69,7 @@ export function Detail({ product, quick = false }) {
       </div>
       <div className="detail-copy">
         <p className="product-brand">{brand?.name}</p><h1>{product.name}</h1>
-        <Price product={{ ...product, price }} />
+        <Price variantId={variant} product={{ ...product, price }} />
         {quick && Number(product.originalPrice) > price && <strong className="quick-sale">Giảm {Math.round(100 * (1 - price / product.originalPrice))}%</strong>}
         {highlights.length > 0 && <dl className="buying-specs">
           {highlights.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}

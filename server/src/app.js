@@ -1,3 +1,4 @@
+import { offers } from './routes/promotions.js'
 import express from 'express'
 import { randomUUID } from 'node:crypto'
 import cors from 'cors'
@@ -51,6 +52,7 @@ app.use('/api/auth', (_req, res, next) => {
   next()
 }, auth)
 app.use('/api/health', health)
+app.use('/api/offers', offers)
 app.use('/api/products', products)
 app.use('/api/categories', categories)
 app.use('/api/brands', brands)
