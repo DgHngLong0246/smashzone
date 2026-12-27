@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ConfirmButton, Empty, Page, Pagination, Resource } from '../../components/common/UI.jsx'
@@ -83,11 +84,11 @@ export function OrderSearch({ admin = false }) {
   </>
 }
 
-export function OrderDetail({ admin = false }) {
+export function OrderDetail({ guest = false, admin = false }) {
   const { id } = useParams()
   const { notify } = useStore()
   const [pending, setPending] = useState(false)
-  const path = (admin ? '/admin/orders/' : '/orders/') + id
+  const path = (guest ? '/orders/guest/' : admin ? '/admin/orders/' : '/orders/') + id
   const request = useResource(path)
 
   async function change(status) {
@@ -124,8 +125,16 @@ export function OrderDetail({ admin = false }) {
 
   return <Resource request={request}>{order =>
     <Page title={'Đơn hàng ' + order.orderCode} actions={<span className="status">{statusLabels[order.status]}</span>}>
+      {guest && <section className="panel form-stack mb-4">
+        {order.status !== 'CANCELLED' && <><CircleCheck size={32} aria-hidden="true" /><h2>Đã tiếp nhận đơn hàng</h2>
+          <p>Cảm ơn bạn đã mua sắm tại SmashZone. Hãy lưu mã đơn để tra cứu cùng số điện thoại nhận hàng.</p></>}
+        <p>Đặt lúc {formatDateTime(order.createdAt)} · Dùng trình duyệt đặt hàng để xem chi tiết trong thời hạn phiên khách.</p>
+        <div className="button-row"><Link className="outline" to="/track-order">Tra cứu đơn hàng</Link>
+          <Link className="solid" to="/products">Tiếp tục mua sắm</Link><Link to="/register">Tạo tài khoản</Link>
+          <button className="outline" onClick={() => window.print()}>In phiếu đặt hàng</button></div>
+      </section>}
       <div className="panel order-detail">
-        <h2>Thông tin giao hàng</h2><p>{order.recipientName} · {order.phone}</p><p>{order.shippingAddress}, {order.province}</p>
+        <h2>Thông tin giao hàng</h2><p>{order.recipientName} · {order.phone}</p><p>{order.shippingAddress}, {order.ward && order.ward + ', '} {order.province}</p>
         {order.note && <p>{order.note}</p>}
         <h2>Sản phẩm</h2><ul className="order-lines">{order.items.map(line => <li key={line.id}>
           <span>{line.productName} {line.variantLabel} × {line.quantity}
@@ -174,7 +183,7 @@ export function OrderDetail({ admin = false }) {
           </article>)}
         </section>}
         <div className="button-row">
-          {(transitions[order.status] ?? []).filter(status => status === 'CANCELLED'
+          {(guest && order.status !== "PENDING" ? [] : transitions[order.status] ?? []).filter(status => status === 'CANCELLED'
             ? order.paymentMethod === 'COD' || (order.paymentStatus !== 'PAID' && !order.payments.some(payment => payment.status === 'PENDING'))
             : admin && (order.paymentMethod === 'COD' || (order.paymentStatus === 'PAID'
               && !order.payments.some(payment => payment.applied && payment.reviewReason)))).map(status =>

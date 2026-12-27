@@ -44,7 +44,7 @@ export async function analytics(from, until) {
       UNION ALL (SELECT 'product', name, SUM(quantity)::int, SUM(amount) FROM lines
         GROUP BY id,name ORDER BY 4 DESC, 2 LIMIT 10)
       UNION ALL (SELECT 'customer', u.name, COUNT(*)::int, SUM(s.amount) FROM selected s JOIN "User" u ON u.id=s."userId"
-        GROUP BY u.id ORDER BY 4 DESC,u.id LIMIT 10)`,
+        WHERE s."userId" IS NOT NULL GROUP BY u.id ORDER BY 4 DESC,u.id LIMIT 10)`,
     prisma.$queryRaw`
       SELECT to_char("createdAt"+INTERVAL '7 hours','YYYY-MM') AS period, COUNT(*)::int AS count
       FROM "Order" WHERE "createdAt" < (${end} AT TIME ZONE 'UTC') ${from ? Prisma.sql`AND "createdAt" >= (${from} AT TIME ZONE 'UTC')` : Prisma.empty}

@@ -18,7 +18,7 @@ export function PaymentAction({ order }) {
     setPending(true)
     setError('')
     try {
-      const { data } = await api.post('/payments/vnpay/' + order.id + '/create')
+      const { data } = await api.post(!order.userId ? '/orders/guest/' + order.id + '/pay' : '/payments/vnpay/' + order.id + '/create')
       window.location.assign(data.paymentUrl)
     } catch (failure) { setError(failure.message); setPending(false) }
   }
@@ -40,14 +40,15 @@ function Result({ order, reload }) {
     return () => window.clearTimeout(timer)
   }, [pending, reload])
   const Icon = paid ? CircleCheck : pending ? Clock3 : CircleAlert
-  return <div className="panel form-stack">
-    <Icon className={paid ? 'text-lime-700' : 'text-gray-600'} size={34} aria-hidden="true" />
+  return <div className="panel form-stack payment-result" data-result={paid ? 'paid' : pending ? 'pending' : refunded ? 'refunded' : 'failed'}>
+    <Icon size={34} aria-hidden="true" />
     <h2>{paid ? 'Thanh toán thành công' : refunded ? 'Đã hoàn tiền' : pending ? 'Đang xác minh thanh toán' : 'Đơn hàng chưa thanh toán'}</h2>
     <p>Mã đơn {order.orderCode} · VNPAY · {money(order.totalAmount)}</p>
     {attempt?.providerTransactionNo && <p>Mã giao dịch {attempt.providerTransactionNo}</p>}
     {reviewing && !refunded && <p>Cửa hàng đang đối soát giao dịch. Vui lòng xem lại trạng thái đơn sau.</p>}
+    {pending && !reviewing && <p>Bạn có thể theo dõi cập nhật tại chi tiết đơn hàng.</p>}
     {!pending && !paid && !refunded && <p>{attempt?.status === 'CANCELLED' ? 'Giao dịch đã bị hủy.' : order.paymentStatus === 'EXPIRED' ? 'Giao dịch đã hết hạn.' : 'Cổng thanh toán chưa ghi nhận thanh toán thành công.'}</p>}
-    <div className="button-row"><Link className="outline" to={'/account/orders/' + order.id}>Xem đơn hàng</Link>
+    <div className="button-row"><Link className="outline" to={(order.userId ? '/account/orders/' : '/order-success/') + order.id}>Xem đơn hàng</Link>
       <Link className="outline" to="/products">Tiếp tục mua sắm</Link></div>
     {!pending && <PaymentAction order={order} />}
   </div>
@@ -56,7 +57,7 @@ function Result({ order, reload }) {
 export default function PaymentResult() {
   const [params] = useSearchParams()
   const id = params.get('order')
-  const request = useResource(id ? '/orders/' + encodeURIComponent(id) : null)
+  const request = useResource(id ? (params.has('guest') ? '/orders/guest/' : '/orders/') + encodeURIComponent(id) : null)
   return <Page title="Kết quả thanh toán"><Resource request={request}>{order => order?.paymentMethod === 'VNPAY'
     ? <Result order={order} reload={request.reload} />
     : <Empty title="Chưa tìm thấy giao dịch"><Link className="outline" to="/account/orders">Xem đơn hàng</Link></Empty>}</Resource></Page>

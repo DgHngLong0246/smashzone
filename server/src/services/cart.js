@@ -5,7 +5,7 @@ import { serializable } from '../utils/transaction.js'
 import { bundleParts, bundleStock, componentSnapshot, simpleStock } from './inventory.js'
 import { freeShippingMinimum, standardShippingFee } from '../../../shared/shipping.mjs'
 
-const cartProduct = { category: { select: { isActive: true } }, _count: { select: { variants: true } }, bundleParts }
+export const cartProduct = { category: { select: { isActive: true } }, _count: { select: { variants: true } }, bundleParts }
 
 const include = {
   variant: true,

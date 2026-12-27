@@ -14,6 +14,7 @@ const Home = lazy(() => import('./pages/public/Home.jsx'))
 const Catalog = lazy(() => import('./pages/public/Catalog.jsx'))
 const ProductDetail = lazy(() => import('./pages/public/ProductDetail.jsx'))
 const Cart = lazy(() => import('./pages/public/Cart.jsx'))
+const TrackOrder = lazy(() => import('./pages/public/TrackOrder.jsx'))
 const Checkout = lazy(() => import('./pages/public/Checkout.jsx'))
 const PaymentResult = lazy(() => import('./pages/user/PaymentResult.jsx'))
 const AuthPage = lazy(() => import('./pages/auth/AuthPage.jsx'))
@@ -67,9 +68,11 @@ export default function App() {
             <Route path="login" element={<AuthPage key="login" />} />
             <Route path="register" element={<AuthPage key="register" registering />} />
             <Route path="change-password" element={<ChangePassword />} />
+            <Route path="checkout" element={<Checkout />} />
+            <Route path="track-order" element={<TrackOrder />} />
+            <Route path="order-success/:id" element={<OrderDetail guest />} />
+            <Route path="payment-result" element={<PaymentResult />} />
             <Route element={<ProtectedRoute />}>
-              <Route path="checkout" element={<Checkout />} />
-              <Route path="payment-result" element={<PaymentResult />} />
               <Route path="account" element={<SectionLayout label="Tài khoản" links={accountLinks} />}>
                 <Route index element={<Profile />} />
                 <Route path="orders" element={<MyOrders />} />

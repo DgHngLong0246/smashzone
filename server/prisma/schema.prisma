@@ -184,8 +184,11 @@ model CartItem {
 
 model Order {
   id              String        @id @default(cuid())
-  userId          String
-  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  userId          String?
+  guestHash       String?
+  guestEmail      String?
+  ward            String?
+  user            User?         @relation(fields: [userId], references: [id], onDelete: Restrict)
   orderCode       String        @unique
   idempotencyKey  String?
   requestHash     String?
@@ -214,6 +217,7 @@ model Order {
 
   @@index([userId, createdAt])
   @@unique([userId, idempotencyKey])
+  @@unique([guestHash, idempotencyKey])
   @@index([status, createdAt])
   @@index([status, deliveredAt])
   @@index([createdAt])

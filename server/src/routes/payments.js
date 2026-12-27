@@ -28,7 +28,12 @@ router.get('/vnpay/return', async (req, res) => {
   const destination = new URL(config.result)
   if (validCallback(req.query, config)) {
     const payment = await prisma.payment.findUnique({ where: { transactionRef: req.query.vnp_TxnRef } })
-    if (payment && req.query.vnp_Amount === vnpayAmount(payment.amount)) destination.searchParams.set('order', payment.orderId)
+    if (payment && req.query.vnp_Amount === vnpayAmount(payment.amount)) {
+      // The return URL only selects the owner-scoped view. Payment state comes from the server.
+      destination.searchParams.set('order', payment.orderId)
+      const order = await prisma.order.findUnique({ where: { id: payment.orderId }, select: { userId: true } })
+      if (order && !order.userId) destination.searchParams.set('guest', '1')
+    }
   }
   return res.redirect(303, destination.href)
 })

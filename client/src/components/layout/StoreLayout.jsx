@@ -244,6 +244,7 @@ export default function StoreLayout() {
               <nav aria-label="Hỗ trợ khách hàng">
                 {['shipping', 'returns', 'warranty', 'privacy', 'payment'].map(slug =>
                   <Link key={slug} to={'/policies/' + slug}>{policies[slug].label}</Link>)}
+                <Link to="/track-order">Tra cứu đơn hàng</Link>
               </nav>
             </div>
 

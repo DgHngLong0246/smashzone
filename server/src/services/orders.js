@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { HttpError } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
+import { guestCart } from './guest.js'
 import { amountFor, applyStringing, findCart, selectCheckoutItems, unitPrice, usableStock } from './cart.js'
 import { paymentDraft, requireVnpay, vnpayAmount } from './vnpay.js'
 import { couponTotals } from './coupons.js'
@@ -38,29 +39,29 @@ function inventoryFor(items) {
   return [...inventory.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, item]) => item)
 }
 
-export function checkoutCart(userId, { idempotencyKey, itemIds, buyQuantity, couponCode, stringing, expected, ...shipping }, ip) {
+export function checkoutCart(userId, { guestHash, guestItems, idempotencyKey, itemIds, buyQuantity, couponCode, stringing, expected, ...shipping }, ip) {
   const requestHash = createHash('sha256').update(JSON.stringify({
-      ...shipping, note: shipping.note || null, itemIds: itemIds?.toSorted(), couponCode, buyQuantity,
+      ...shipping, guestItems, note: shipping.note || null, itemIds: itemIds?.toSorted(), couponCode, buyQuantity,
       ...(expected && { expected }),
       ...(stringing.length && { stringing: stringing.toSorted((left, right) => left.itemId.localeCompare(right.itemId)) }),
     })).digest('hex')
   return serializable(async tx => {
     const existing = await tx.order.findUnique({
-      where: { userId_idempotencyKey: { userId, idempotencyKey } }, include: orderInclude, omit: { requestHash: false },
+      where: guestHash ? { guestHash_idempotencyKey: { guestHash, idempotencyKey } } : { userId_idempotencyKey: { userId, idempotencyKey } }, include: orderInclude, omit: { requestHash: false },
     })
     if (existing) {
       if (existing.requestHash !== requestHash) throw new HttpError(409, 'Mã đặt hàng đã được dùng cho yêu cầu khác.')
       const { requestHash: _hash, ...order } = existing
       return order
     }
-    const cart = await findCart(tx, userId)
+    const cart = guestHash ? await guestCart(tx, guestItems) : await findCart(tx, userId)
     const selected = applyStringing(selectCheckoutItems(cart, itemIds, buyQuantity), stringing)
     const totals = await couponTotals(tx, amountFor(selected), couponCode, true)
     if (expected) {
       const reviewed = new Map(expected.items.map(item => [item.id, item]))
       if (reviewed.size !== selected.length || !totals.totalAmount.eq(expected.total) || selected.some(item => {
         const prior = reviewed.get(item.id)
-        return !prior || prior.quantity !== item.quantity || !unitPrice(item).eq(prior.unitPrice)
+        return !prior || (guestHash && prior.stock != null && prior.stock !== usableStock(item)) || prior.quantity !== item.quantity || !unitPrice(item).eq(prior.unitPrice)
       })) throw new HttpError(409, 'Giá, số lượng hoặc ưu đãi đã thay đổi. Vui lòng kiểm tra lại đơn hàng.')
     }
     if (totals.totalAmount.gt('999999999999.99')) throw new HttpError(400, 'Tổng tiền vượt giới hạn cho một đơn hàng.')
@@ -81,7 +82,7 @@ export function checkoutCart(userId, { idempotencyKey, itemIds, buyQuantity, cou
     for (const item of inventoryFor(items.flatMap(item => item.inventory.length ? item.inventory : [item]))) await reserve(tx, item)
     const order = await tx.order.create({
       data: {
-        ...shipping, ...totals, userId, idempotencyKey, requestHash, transferQrUrl, orderCode: 'SZ-' + randomUUID().replaceAll('-', '').toUpperCase(),
+        ...shipping, ...totals, userId, guestHash, idempotencyKey, requestHash, transferQrUrl, orderCode: 'SZ-' + randomUUID().replaceAll('-', '').toUpperCase(),
         ...(online && { payments: { create: paymentDraft(totals.totalAmount, ip) } }),
         items: { create: items.map(item => ({
           productId: item.productId, variantId: item.variantId, quantity: item.quantity,
@@ -95,6 +96,7 @@ export function checkoutCart(userId, { idempotencyKey, itemIds, buyQuantity, cou
       },
       include: orderInclude,
     })
+    if (guestHash) return order
     if (items[0].remaining) {
       await tx.cartItem.update({ where: { id: items[0].id, cartId: cart.id }, data: { quantity: items[0].remaining } })
     } else await tx.cartItem.deleteMany({ where: { cartId: cart.id, id: { in: items.map(item => item.id) } } })
@@ -108,8 +110,9 @@ export function transitionOrder(id, status, ownerId) {
 
 export async function changeOrder(tx, id, status, ownerId) {
   const order = await tx.order.findUniqueOrThrow({
-    where: { id, ...(ownerId && { userId: ownerId }) }, include: orderInclude,
+    where: { id, ...(ownerId && (typeof ownerId === 'string' ? { userId: ownerId } : ownerId)) }, include: orderInclude,
   })
+  if (ownerId?.guestHash && order.status !== 'PENDING') throw new HttpError(409, 'Đơn đã xử lý. Vui lòng liên hệ cửa hàng.')
   if (!allowed[order.status].includes(status)) throw new HttpError(409, 'Không thể chuyển trạng thái đơn hàng.')
   if (order.paymentMethod === 'VIETQR' && (status === 'CANCELLED' ? order.paymentStatus === 'PAID' : order.paymentStatus !== 'PAID')) {
     throw new HttpError(409, 'Đối soát chuyển khoản trước khi xử lý. Đơn đã nhận tiền cần xử lý hoàn tiền trước khi hủy.')

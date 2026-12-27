@@ -3,6 +3,7 @@ import { Banknote } from 'lucide-react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import { useEffect, useRef, useState } from 'react'
+import { ProductImage } from '../../components/products/ProductCard.jsx'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import CartSummary from '../../components/cart/CartSummary.jsx'
 import { Empty, Field, Loading, Page, RequestError } from '../../components/common/UI.jsx'
@@ -20,24 +21,31 @@ const schema = z.object({
   shippingAddress: z.string().trim().min(5, 'Nhập địa chỉ giao hàng.').max(200),
   province: z.string().trim().min(2, 'Nhập tỉnh hoặc thành phố.').max(100),
   note: z.string().trim().max(500, 'Ghi chú tối đa 500 ký tự.'),
+  guestEmail: z.union([z.literal(''), z.email('Email chưa hợp lệ').max(254)]).optional(),
+  ward: z.string().trim().min(2, 'Nhập phường hoặc xã.').max(100).optional(),
   paymentMethod: z.enum(['COD', 'VNPAY', 'VIETQR']),
 })
 
 export default function Checkout() {
-  const { user } = useAuth()
+  const { user, loading } = useAuth()
+  return loading ? <Loading /> : <CheckoutForm key={user?.id ?? 'guest'} user={user} />
+}
+
+function CheckoutForm({ user }) {
   const { notify } = useStore()
   const cart = useCart()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const methods = useResource('/payments/methods')
-  const addresses = useResource('/shopping/addresses')
+  const addresses = useResource(user ? '/shopping/addresses' : null)
   const [coupon, setCoupon] = useState(null)
   const [couponMessage, setCouponMessage] = useState('')
   const [checkingCoupon, setCheckingCoupon] = useState(false)
   const [services, setServices] = useState({})
   const [recovering, setRecovering] = useState(false)
+  const [, refreshReview] = useState(0)
   const [reviewRequired, setReviewRequired] = useState(false)
-  const storageKey = 'smashzone.checkout.' + user.id
+  const storageKey = 'smashzone.checkout.' + (user?.id ?? 'guest')
   const [recent, setRecent] = useState(() => {
     try { return sessionStorage.getItem(storageKey) } catch { return null }
   })
@@ -53,25 +61,39 @@ export default function Checkout() {
   const baseLines = (snapshot ?? selected).map(line => buyQuantity ? {
     ...line, quantity: buyQuantity, available: buyQuantity <= Math.min(line.quantity, line.product.stock),
   } : line)
-  const lines = baseLines.map(line => {
+  const guestItems = baseLines.map(({ productId, variantId, quantity }) => ({ productId, variantId, quantity }))
+  const [quoteVersion, updateQuote] = useState(0)
+  const [quote, setQuote] = useState(null)
+  const quoteKey = JSON.stringify([guestItems, quoteVersion])
+  useEffect(() => {
+    if (user || !guestItems.length) return
+    const controller = new AbortController()
+    api.post('/orders/guest/quote', { guestItems }, { signal: controller.signal })
+      .then(({ data }) => setQuote({ key: quoteKey, lines: data.lines }))
+      .catch(error => { if (!controller.signal.aborted) setQuote({ key: quoteKey, error }) })
+    return () => controller.abort()
+  }, [quoteKey, user])
+  const verified = !user && quote?.key === quoteKey ? quote.lines : null
+  const reviewedLines = verified ?? baseLines
+  const lines = reviewedLines.map(line => {
     const rule = line.product.stringing
     const choice = services[line.id]
     return rule && choice?.type ? { ...line, stringing: { ...choice, fee: rule.fee } } : line
   })
   const stringing = lines.flatMap(line => line.stringing ? [{ itemId: line.id, type: line.stringing.type, tension: Number(line.stringing.tension) }] : [])
   const form = useForm({
-    resolver: zodResolver(schema), defaultValues: { recipientName: user.name, phone: user.phone ?? '', note: '', paymentMethod: 'COD' },
+    resolver: zodResolver(schema), defaultValues: { recipientName: user?.name ?? '', phone: user?.phone ?? '', note: '', paymentMethod: 'COD' },
   })
   const { register, handleSubmit, formState: { errors, isSubmitting } } = form
   const lineSignature = JSON.stringify(lines.map(line => [line.id, line.quantity, unitPrice(line), line.stringing]))
   const appliedCoupon = coupon?.lineSignature === lineSignature ? coupon : null
-  const canOrder = lines.length > 0 && (!requested.length || requested.length === lines.length) && lines.every(line => line.available)
+  const canOrder = Boolean(user || verified) && lines.length > 0 && (!requested.length || requested.length === lines.length) && (!buyQuantity || selected[0]?.quantity >= buyQuantity) && lines.every(line => line.available)
   const savedReview = readCheckoutReview(selection)
-  const currentReview = reviewLines(baseLines)
-  const changedLines = baseLines.filter(line => {
+  const currentReview = reviewLines(reviewedLines)
+  const changedLines = reviewedLines.filter(line => {
     const key = cartLineKey(line)
     const previous = savedReview?.[key]
-    return previous && (previous.price !== currentReview[key].price || previous.quantity !== line.quantity
+    return previous && ((!user && previous.stock != null && previous.stock !== currentReview[key].stock) || previous.price !== currentReview[key].price || previous.quantity !== line.quantity
       || previous.available !== line.available)
   })
   const needsReview = reviewRequired || changedLines.length > 0
@@ -100,10 +122,12 @@ export default function Checkout() {
   async function recover() {
     setRecovering(true)
     try {
-      const { data } = await api.get('/orders/recover/' + recent)
+      const { data } = await api.get((user ? '/orders/recover/' : '/orders/guest/recover/') + recent)
+      if (!user) cart.clearPurchased(data.items)
       remember(null)
-      navigate(data.paymentMethod === 'VNPAY' ? '/payment-result?order=' + data.id : '/account/orders/' + data.id, { replace: true })
+      navigate(!user ? '/order-success/' + data.id : data.paymentMethod === 'VNPAY' ? '/payment-result?order=' + data.id : '/account/orders/' + data.id, { replace: true })
     } catch (error) {
+      if (error.status === 404) remember(null)
       notify(error.status === 404 ? 'Chưa tìm thấy đơn cho lần gửi gần nhất.' : error.message, 'error')
     } finally { setRecovering(false) }
   }
@@ -115,24 +139,27 @@ export default function Checkout() {
     setCoupon(null)
     setCouponMessage('')
     try {
-      const { data } = await api.post('/shopping/coupon-preview', { code, itemIds: lines.map(line => line.id), buyQuantity, stringing })
-      setCoupon({ code, data, lineSignature })
-      setCouponMessage('Đã áp dụng ' + code)
+      const { data } = await api.post(user ? '/shopping/coupon-preview' : '/orders/guest/quote', !user ? { code, guestItems, stringing } : { code, itemIds: lines.map(line => line.id), buyQuantity, stringing })
+      setCoupon({ code: data.couponCode, data, lineSignature })
+      setCouponMessage('Đã áp dụng ' + data.couponCode + ' · tiết kiệm ' + money(data.discount))
     } catch (error) { setCouponMessage(error.message) } finally { setCheckingCoupon(false) }
   }
 
   async function submit(values) {
     if (!canOrder || needsReview || methods.loading) return
+    if (recent && !attempt.current) return recover()
     try {
       const expected = {
         total: Number(totals.totalAmount),
-        items: lines.map(line => ({ id: line.id, quantity: line.quantity, unitPrice: Number(unitPrice(line)) }))
+        items: lines.map(line => ({ id: line.id, quantity: line.quantity, unitPrice: Number(unitPrice(line)), ...(!user && { stock: line.variant?.stock ?? line.product.stock }) }))
           .sort((left, right) => left.id.localeCompare(right.id)),
       }
-      const body = { ...values, itemIds: lines.map(line => line.id).sort(), buyQuantity, stringing,
+      const body = { ...values, ...(!user ? { guestItems, guestEmail: values.guestEmail || undefined }
+          : { itemIds: lines.map(line => line.id).sort(), buyQuantity }), stringing,
         ...(appliedCoupon && { couponCode: appliedCoupon.code }),
-        ...(methods.data?.checkoutReview && { expected }) }
+        ...((!user || methods.data?.checkoutReview) && { expected }) }
       const signature = JSON.stringify(body)
+      if (recent && attempt.current?.signature !== signature) return recover()
       if (attempt.current?.signature !== signature) {
         attempt.current = { signature, key: crypto.randomUUID(), lines: snapshot ?? selected, selection: params.toString() }
       }
@@ -141,24 +168,27 @@ export default function Checkout() {
       remember(null)
       if (order.paymentMethod === 'VNPAY') {
         try {
-          const { data } = await api.post('/payments/vnpay/' + order.id + '/create')
+          const { data } = await api.post(!user ? '/orders/guest/' + order.id + '/pay' : '/payments/vnpay/' + order.id + '/create')
           window.location.assign(data.paymentUrl)
         } catch (error) {
           notify(error.message, 'error')
-          navigate('/payment-result?order=' + order.id, { replace: true })
+          navigate((user ? '/payment-result?order=' : '/payment-result?guest=1&order=') + order.id, { replace: true })
         }
         return
       }
       notify((order.paymentMethod === 'VIETQR' ? 'Đơn đang chờ chuyển khoản. Mã đơn ' : 'Đã đặt hàng. Mã đơn ') + order.orderCode)
-      navigate('/account/orders/' + order.id, { replace: true })
+      navigate((user ? '/account/orders/' : '/order-success/') + order.id, { replace: true })
     } catch (error) {
       applyFormError(form, error)
-      if (error.status === 409) {
+      if (error.status >= 400 && error.status < 500) {
         attempt.current = null
         remember(null)
+      }
+      if (error.status === 409) {
         setCoupon(null)
         setCouponMessage('')
         setReviewRequired(true)
+        updateQuote(v => v + 1)
         cart.refresh()
       }
     }
@@ -167,21 +197,29 @@ export default function Checkout() {
   if (cart.loading) return <Loading />
   if (cart.error) return <Page title="Đặt hàng"><RequestError error={cart.error} retry={cart.refresh} /></Page>
   return <Page title="Đặt hàng">
+    {!user && <p className="panel mb-4">Bạn đã có tài khoản? <Link className="underline" to="/login" state={{ from: '/checkout?' + selection }}>Đăng nhập</Link> để sử dụng địa chỉ đã lưu và theo dõi đơn hàng thuận tiện hơn.</p>}
+    {!user && quote?.key === quoteKey && quote.error && <RequestError error={quote.error} retry={() => updateQuote(v => v + 1)} />}
     {recent && <button type="button" className="outline mb-4" disabled={recovering || isSubmitting} onClick={recover}>Kiểm tra đơn vừa gửi</button>}
     {!lines.length ? <Empty title="Sản phẩm đã chọn không còn trong giỏ"><Link className="solid" to="/cart">Xem giỏ hàng</Link></Empty>
       : <div className="checkout-grid">
-        <form className="panel form-stack" onSubmit={handleSubmit(submit)} noValidate>
-          <h2>Thông tin giao hàng</h2>
-          {addresses.data?.length > 0 && <label className="field">Sổ địa chỉ
-            <select defaultValue={addresses.data.find(address => address.isDefault)?.id ?? ''} onChange={event => fillAddress(addresses.data.find(address => address.id === event.target.value))}>
-              <option value="">Nhập thủ công</option>
-              {addresses.data.map(address => <option key={address.id} value={address.id}>{address.recipientName} · {address.shippingAddress}</option>)}
-            </select></label>}
-          <Field label="Họ tên" error={errors.recipientName}><input autoComplete="name" {...register('recipientName')} /></Field>
-          <Field label="Số điện thoại" error={errors.phone}><input type="tel" autoComplete="tel" {...register('phone')} /></Field>
-          <Field label="Địa chỉ" error={errors.shippingAddress}><input autoComplete="street-address" {...register('shippingAddress')} /></Field>
-          <Field label="Tỉnh/thành phố" error={errors.province}><input autoComplete="address-level1" {...register('province')} /></Field>
-          <Field label="Ghi chú" error={errors.note}><textarea rows="3" {...register('note')} /></Field>
+        <form id="shipping-form" className="panel form-stack" onSubmit={handleSubmit(submit)} noValidate>
+          <section className="checkout-section" aria-labelledby="shipping-heading">
+            <h2 id="shipping-heading">Thông tin giao hàng</h2>
+            {addresses.data?.length > 0 && <label className="field">Sổ địa chỉ
+              <select defaultValue={addresses.data.find(address => address.isDefault)?.id ?? ''} onChange={event => fillAddress(addresses.data.find(address => address.id === event.target.value))}>
+                <option value="">Nhập thủ công</option>
+                {addresses.data.map(address => <option key={address.id} value={address.id}>{address.recipientName} · {address.shippingAddress}</option>)}
+              </select></label>}
+            <Field label="Họ tên" error={errors.recipientName}><input autoComplete="name" {...register('recipientName')} /></Field>
+            <Field label="Số điện thoại" error={errors.phone}><input type="tel" autoComplete="tel" {...register('phone')} /></Field>
+            {!user && <>
+              <Field label="Email (không bắt buộc)" error={errors.guestEmail}><input type="email" autoComplete="email" {...register('guestEmail')} /></Field>
+              <Field label="Phường/xã" error={errors.ward}><input autoComplete="address-level2" {...register('ward')} /></Field>
+            </>}
+            <Field label="Địa chỉ" error={errors.shippingAddress}><input autoComplete="street-address" {...register('shippingAddress')} /></Field>
+            <Field label="Tỉnh/thành phố" error={errors.province}><input autoComplete="address-level1" {...register('province')} /></Field>
+            <Field label="Ghi chú" error={errors.note}><textarea rows="3" {...register('note')} /></Field>
+          </section>
           {lines.filter(line => line.product.stringing).map(line => {
             const rule = line.product.stringing
             const choice = services[line.id]
@@ -212,31 +250,44 @@ export default function Checkout() {
               <span><strong>VNPAY</strong><small>Thanh toán trực tuyến qua cổng VNPAY</small></span></label>}
             {methods.data?.vietqr && <label className="payment"><input type="radio" value="VIETQR" {...register('paymentMethod')} />
               <span><strong>Chuyển khoản VietQR</strong><small>Quét mã trong chi tiết đơn. Cửa hàng xác nhận sau khi nhận tiền.</small></span></label>}
+            {errors.paymentMethod && <p className="form-error" role="alert">{errors.paymentMethod.message}</p>}
           </fieldset>
-          {!canOrder && <p className="form-error">Một số món đã hết hàng, thiếu số lượng hoặc không còn trong giỏ.
-            {' '}<Link to="/cart">Kiểm tra giỏ hàng</Link></p>}
-          {needsReview && canOrder && <div role="status">
-            <p>Giá, số lượng hoặc ưu đãi đã thay đổi. Hãy kiểm tra lại tóm tắt đơn hàng.</p>
-            {changedLines.map(line => <p key={line.id}>{line.product.name} {variantLabel(line.variant)} · {line.quantity} × {money(unitPrice(line))}</p>)}
-            <button type="button" className="outline" onClick={() => {
-              saveCheckoutReview(selection, baseLines)
-              setReviewRequired(false)
-              form.clearErrors('root')
-            }}>Xác nhận thông tin cập nhật</button>
-          </div>}
-          {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
-          <button className="solid checkout-submit" disabled={!canOrder || needsReview || methods.loading || isSubmitting || cart.pending || checkingCoupon}>{isSubmitting ? 'Đang đặt hàng…' : 'Đặt hàng'}</button>
+          <section className="checkout-confirm" aria-labelledby="checkout-confirm-heading">
+            <h2 id="checkout-confirm-heading">Xác nhận đơn hàng</h2>
+            {!user && !verified && !quote?.error && <p role="status">Đang kiểm tra giá và tồn kho…</p>}
+            {!canOrder && (user || verified) && <p className="form-error">Một số món đã hết hàng, thiếu số lượng hoặc không còn trong giỏ.
+              {' '}<Link to="/cart">Kiểm tra giỏ hàng</Link></p>}
+            {needsReview && canOrder && <div role="status">
+              <p>Giá, số lượng hoặc ưu đãi đã thay đổi. Hãy kiểm tra lại tóm tắt đơn hàng.</p>
+              {changedLines.map(line => <p key={line.id}>{line.product.name} {variantLabel(line.variant)} · {line.quantity} × {money(unitPrice(line))} · Còn {line.variant?.stock ?? line.product.stock}</p>)}
+              <button type="button" className="outline" onClick={() => {
+                saveCheckoutReview(selection, reviewedLines)
+                setReviewRequired(false)
+                refreshReview(v => v + 1)
+                form.clearErrors('root')
+              }}>Xác nhận thông tin cập nhật</button>
+            </div>}
+            {errors.root && <p className="form-error" role="alert">{errors.root.message}</p>}
+          </section>
         </form>
         <CartSummary {...totals}><ul className="order-lines">{lines.map(line => <li key={line.id}>
-          <span>{line.product.name} {variantLabel(line.variant)} × {line.quantity}</span><strong>{money(line.quantity * unitPrice(line))}</strong>
+          <span><span className="block w-14"><ProductImage product={line.product} sizes="56px" /></span>{line.product.name} {variantLabel(line.variant)} × {line.quantity}<small className="block">{money(unitPrice(line))}/sản phẩm {line.stringing && '· ' + line.stringing.type + ' ' + line.stringing.tension + ' lb'}</small></span><strong>{money(line.quantity * unitPrice(line))}</strong>
         </li>)}</ul>
           <form className="form-stack" onSubmit={checkCoupon}>
             <label className="field">Mã ưu đãi<input name="code" required minLength="2" maxLength="32" /></label>
             <div className="button-row"><button className="outline" disabled={!canOrder || checkingCoupon || isSubmitting}>Áp dụng</button>
-              {appliedCoupon && <button type="button" className="outline" onClick={() => { setCoupon(null); setCouponMessage('') }}>Bỏ mã</button>}</div>
+              {appliedCoupon && <button type="button" className="outline" disabled={isSubmitting} onClick={event => {
+                event.currentTarget.form.reset()
+                setCoupon(null)
+                setCouponMessage('')
+              }}>Bỏ mã</button>}</div>
             {couponMessage && (!coupon || appliedCoupon) && <p role="status">{couponMessage}</p>}
           </form>
-          <Link to="/cart">Sửa giỏ hàng</Link></CartSummary>
+          <Link to="/cart">Sửa giỏ hàng</Link>
+          <button form="shipping-form" className="solid checkout-submit" disabled={!canOrder || needsReview || methods.loading || isSubmitting || cart.pending || checkingCoupon || recovering}>
+            {isSubmitting ? 'Đang đặt hàng…' : 'Đặt hàng'}
+          </button>
+        </CartSummary>
       </div>}
   </Page>
 }

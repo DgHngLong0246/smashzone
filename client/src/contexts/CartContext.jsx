@@ -123,15 +123,27 @@ export function CartProvider({ children }) {
     })
   }
 
+  function clearPurchased(items) {
+    const used = new Map(items.map(i => [cartLineKey(i), i.quantity]))
+    commitGuest(guestLines().map(line => ({ ...line, quantity: line.quantity - (used.get(cartLineKey(line)) ?? 0) }))
+      .filter(line => line.quantity > 0))
+  }
+
   async function checkout(values) {
     return mutate(async () => {
+      if (!owner) {
+        await api.post('/orders/guest/session')
+        const { data } = await api.post('/orders/guest', values)
+        clearPurchased(data.items)
+        return data
+      }
       const { data } = await api.post('/orders', values)
       setRevision(value => value + 1)
       return data
     })
   }
 
-  return <CartContext.Provider value={{ ...cart, added, excluded, setIncluded, add, change, checkout, loading, pending, error, refresh }}>{children}</CartContext.Provider>
+  return <CartContext.Provider value={{ ...cart, added, excluded, setIncluded, add, change, checkout, clearPurchased, loading, pending, error, refresh }}>{children}</CartContext.Provider>
 }
 
 export const useCart = () => useContext(CartContext)

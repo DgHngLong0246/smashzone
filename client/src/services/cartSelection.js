@@ -21,7 +21,7 @@ export function saveCartExclusions(owner, keys) {
 
 export function reviewLines(lines) {
   return Object.fromEntries(lines.map(line => [cartLineKey(line), {
-    price: Number(unitPrice(line)), quantity: line.quantity, available: line.available,
+    stock: line.variant?.stock ?? line.product.stock, price: Number(unitPrice(line)), quantity: line.quantity, available: line.available,
   }]))
 }
 

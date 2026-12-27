@@ -20,6 +20,7 @@ export const checkoutQuantity = quantity.optional()
 const paymentMethod = z.enum(['COD', 'VNPAY', 'VIETQR'])
 export const checkout = z.strictObject({
   ...shippingFields,
+  ward: z.string().trim().min(2).max(100).optional(),
   note: z.string().trim().max(500).nullable().optional(),
   couponCode: couponCodeValue.optional(),
   stringing: stringingSelections,
@@ -29,7 +30,7 @@ export const checkout = z.strictObject({
   buyQuantity: checkoutQuantity,
   expected: z.strictObject({
     total: z.number().nonnegative().max(999999999999.99),
-    items: z.array(z.strictObject({ id: identifier, quantity, unitPrice: z.number().nonnegative() }))
+    items: z.array(z.strictObject({ id: identifier, quantity, stock: z.number().int().nonnegative().optional(), unitPrice: z.number().nonnegative() }))
       .min(1).max(50).refine(items => new Set(items.map(item => item.id)).size === items.length),
   }).optional(),
 })

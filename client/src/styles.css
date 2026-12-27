@@ -639,6 +639,7 @@ button:not(:disabled) { cursor: pointer; }
   margin-bottom: 1.5rem;
 }
 .section-heading h1, .detail-copy h1 {
+  min-width: 0; max-width: 100%; overflow-wrap: anywhere;
   font-size: clamp(1.75rem, 4vw, 2.5rem);
   font-weight: 900;
   letter-spacing: -0.03em;

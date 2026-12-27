@@ -22,7 +22,7 @@ async function closeRefundedOrder(tx, order) {
 export async function startPayment(userId, orderId, ip) {
   const config = requireVnpay()
   const { order, payment } = await serializable(async tx => {
-    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId, userId, paymentMethod: 'VNPAY' } })
+    const order = await tx.order.findUniqueOrThrow({ where: { id: orderId, ...(typeof userId === 'string' ? { userId } : userId), paymentMethod: 'VNPAY' } })
     if (order.status !== 'PENDING' || ['PAID', 'REFUNDED'].includes(order.paymentStatus)) throw new HttpError(409, 'Đơn hàng không còn chờ thanh toán.')
     const pending = await tx.payment.findFirst({ where: { orderId, status: 'PENDING' } })
     if (pending?.expiresAt <= new Date()) throw new HttpError(409, 'Giao dịch đã hết thời gian thao tác và đang chờ đối soát.')

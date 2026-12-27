@@ -61,10 +61,11 @@ router.get('/dashboard', async (req, res) => {
   const delivered = { status: 'DELIVERED', deliveredAt: between, paymentStatus: { not: 'REFUNDED' } }
   const dateSql = Prisma.sql`${from ? Prisma.sql`AND o."deliveredAt" >= (${from} AT TIME ZONE 'UTC')` : Prisma.empty}
     ${until ? Prisma.sql`AND o."deliveredAt" < (${until} AT TIME ZONE 'UTC')` : Prisma.empty}`
-  const [insights, products, users, orderGroups, revenue, cod, online, transfers, low, recentOrders, monthRows, bestSellers] = await Promise.all([
+  const [insights, products, users, guestOrders, orderGroups, revenue, cod, online, transfers, low, recentOrders, monthRows, bestSellers] = await Promise.all([
     analytics(from, until),
     prisma.product.count({ where: { isActive: true, category: { isActive: true } } }),
     prisma.user.count({ where: { role: 'USER' } }),
+    prisma.order.count({ where: { userId: null, createdAt: between } }),
     prisma.order.groupBy({ by: ['status', 'paymentMethod'], where: { createdAt: between }, _count: { _all: true } }),
     prisma.order.aggregate({ where: delivered, _sum: { totalAmount: true } }),
     prisma.order.aggregate({ where: { ...delivered, paymentMethod: 'COD', paymentStatus: 'PAID' }, _sum: { totalAmount: true } }),
@@ -121,7 +122,7 @@ router.get('/dashboard', async (req, res) => {
   const onlineCollected = online._sum.amount ?? new Prisma.Decimal(0)
   const transferCollected = transfers._sum.totalAmount ?? new Prisma.Decimal(0)
   return ok(res, {
-    products, users, orders: count(() => true), pending: count(row => row.status === 'PENDING'),
+    products, users, guestOrders, orders: count(() => true), pending: count(row => row.status === 'PENDING'),
     delivered: count(row => row.status === 'DELIVERED'), cancelled: count(row => row.status === 'CANCELLED'),
     revenue: revenue._sum.totalAmount ?? '0', collected: codCollected.add(onlineCollected).add(transferCollected),
     codCollected, onlineCollected, codOrders: count(row => row.paymentMethod === 'COD'),

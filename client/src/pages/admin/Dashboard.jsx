@@ -14,6 +14,7 @@ export default function Dashboard() {
     <Resource request={request}>{data => {
     return <>
       <SalesReport data={data}/>
+      {data.guestOrders != null && <p className="sales-caption">Đơn khách vãng lai trong kỳ · {data.guestOrders}</p>}
       <div className="dashboard-grid">
         <section className="panel low-stock"><h2>Tiền đã thu · {money(data.collected)}</h2><ul>
           <li><span>COD · {data.codOrders} đơn</span><strong>{money(data.codCollected)}</strong></li>
