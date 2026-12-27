@@ -1,4 +1,4 @@
-import { House, Package, Flame, Trophy, Lightbulb, MessageCircle, UserPlus, LayoutDashboard, ChevronDown, Menu, Search, ShoppingBag, UserRound, Heart, Zap, Sun, Moon } from 'lucide-react'
+import { House, Package, Flame, MessageCircle, UserPlus, LayoutDashboard, ChevronDown, Menu, Search, ShoppingBag, UserRound, Heart, Zap, Sun, Moon, Store, Headphones, Phone, MapPin, Mail, Clock, Facebook, Instagram, Youtube } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../contexts/AuthContext.jsx'
@@ -8,9 +8,12 @@ import { contact, policies } from '../../services/storeInfo.js'
 import { catalogSearchParams } from '../../utils/catalogSearch.js'
 import DecorativeBackground from './DecorativeBackground.jsx'
 
-const links = [
-  ['/brands', 'Thương hiệu', Trophy], ['/about', 'Giới thiệu', Lightbulb], ['/contact', 'Liên hệ', MessageCircle],
-]
+const hours = import.meta.env.VITE_STORE_HOURS?.trim()
+const socials = [
+  ['Facebook', Facebook, import.meta.env.VITE_STORE_FACEBOOK],
+  ['Instagram', Instagram, import.meta.env.VITE_STORE_INSTAGRAM],
+  ['YouTube', Youtube, import.meta.env.VITE_STORE_YOUTUBE],
+].filter(([, , url], i, all) => url?.startsWith('https://') && URL.canParse(url) && all.findIndex(entry => entry[2] === url) === i)
 
 const themes = [
   ['light', 'Sáng'], ['dark', 'Tối'], ['system', 'Theo hệ thống'],
@@ -142,7 +145,7 @@ export default function StoreLayout() {
         aria-current={pathname === '/products' && new URLSearchParams(search).get('promo') === 'true' ? 'page' : undefined}>
         <Flame size={17} />Khuyến mãi
       </Link>
-      {links.map(([path, label, Icon]) => <NavLink key={path} to={path}><Icon size={17} />{label}</NavLink>)}
+      <NavLink to="/contact"><MessageCircle size={17} />Liên hệ</NavLink>
     </nav>
   )
 
@@ -218,36 +221,41 @@ export default function StoreLayout() {
                 <span className="brand-icon"><Zap size={14} aria-hidden="true" /></span>
                 Smash<span>Zone</span>
               </Link>
-              <p>Cửa hàng dụng cụ cầu lông uy tín — vợt, giày và phụ kiện cho mọi lối chơi.</p>
+              <p>Vợt, giày và phụ kiện cầu lông cho người mới tập đến người chơi thi đấu.</p>
+              {socials.length > 0 && <div className="footer-social">{socials.map(([name, Icon, url]) =>
+                <a key={name} href={url} aria-label={name}><Icon size={18} /></a>)}</div>}
             </div>
 
             {/* Quick links */}
             <div className="footer-col">
-              <h4>Cửa hàng</h4>
-              <nav>
+              <h2><Store size={17} aria-hidden="true" />Cửa hàng</h2>
+              <nav aria-label="Cửa hàng">
                 <Link to="/products/all">Tất cả sản phẩm</Link>
+                <Link to="/products">Danh mục sản phẩm</Link>
                 <Link to="/products?promo=true">Khuyến mãi</Link>
                 <Link to="/brands">Thương hiệu</Link>
-                {links.map(([path, label]) => <Link key={path} to={path}>{label}</Link>)}
+                <Link to="/about">Giới thiệu</Link>
               </nav>
             </div>
 
             {/* Policies */}
             <div className="footer-col">
-              <h4>Chính sách</h4>
-              <nav>
-                {Object.entries(policies).map(([slug, policy]) =>
-                  <Link key={slug} to={'/policies/' + slug}>{policy.label}</Link>)}
+              <h2><Headphones size={17} aria-hidden="true" />Hỗ trợ khách hàng</h2>
+              <nav aria-label="Hỗ trợ khách hàng">
+                {['shipping', 'returns', 'warranty', 'privacy', 'payment'].map(slug =>
+                  <Link key={slug} to={'/policies/' + slug}>{policies[slug].label}</Link>)}
               </nav>
             </div>
 
             {/* Contact */}
             <div className="footer-col">
-              <h4>Liên hệ</h4>
-              <nav>
+              <h2><MessageCircle size={17} aria-hidden="true" />Liên hệ</h2>
+              <nav aria-label="Liên hệ">
+                {contact.address && <span><MapPin size={16} />{contact.address}</span>}
+                {contact.phone && <a href={'tel:' + contact.phone}><Phone size={16} />Hotline {contact.phone}</a>}
+                {contact.email && <a href={'mailto:' + contact.email}><Mail size={16} />{contact.email}</a>}
+                {hours && <span><Clock size={16} />{hours}</span>}
                 <Link to="/contact">Liên hệ chúng tôi</Link>
-                {contact.email && <a href={'mailto:' + contact.email}>{contact.email}</a>}
-                {contact.phone && <a href={'tel:' + contact.phone}>{contact.phone}</a>}
               </nav>
             </div>
           </div>
