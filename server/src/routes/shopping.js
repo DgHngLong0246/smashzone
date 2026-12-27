@@ -18,6 +18,10 @@ const safeProduct = { isActive: true, category: { isActive: true } }
 const addressSort = [{ isDefault: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }]
 const reviewSort = [{ createdAt: 'desc' }, { id: 'asc' }]
 const ownerName = { select: { name: true } }
+const reviewOwnerKey = (req) => ({ userId: req.user.id, productId: identifier.parse(req.params.productId) })
+const deliveredItem = ({ userId, productId }) => prisma.orderItem.findFirst({
+  where: { productId, order: { userId, status: 'DELIVERED' } }, select: { id: true },
+})
 const bannerOrder = [{ sortOrder: 'asc' }, { id: 'asc' }]
 const bannerWrite = z.strictObject({
   title: z.string().trim().min(2).max(120), imageUrl,
@@ -34,26 +38,39 @@ router.get('/best-sellers', async (req, res) =>
 router.get('/reviews/:productId', async (req, res) => {
   const product = await prisma.product.findUniqueOrThrow({ where: { id: identifier.parse(req.params.productId), ...safeProduct }, select: { id: true } })
   const where = { productId: product.id, approved: true }
-  const [paged, ratings] = await Promise.all([
-    pageOf(prisma.review, { ...paging.parse(req.query), where, orderBy: reviewSort, include: { user: ownerName }, omit: { userId: true } }),
-    prisma.review.aggregate({ where, _avg: { rating: true } }),
-  ])
+  const pagination = paging.parse(req.query)
+  const [paged, ratings] = await prisma.$transaction(tx => Promise.all([
+    pageOf(tx.review, { ...pagination, where, orderBy: reviewSort, include: { user: ownerName }, omit: { userId: true } }),
+    tx.review.aggregate({ where, _avg: { rating: true } }),
+  ]), { isolationLevel: 'RepeatableRead' })
   return ok(res, paged.items, 200, { ...paged.meta, average: ratings._avg.rating })
 })
 router.put('/reviews/:productId', authenticate, async (req, res) => {
-  const userId = req.user.id
-  const productId = identifier.parse(req.params.productId)
+  const key = reviewOwnerKey(req)
   const data = reviewWrite.parse(req.body)
-  const bought = await prisma.orderItem.findFirst({ where: { productId, order: { userId, status: 'DELIVERED' } }, select: { id: true } })
-  if (!bought) throw new HttpError(403, 'Chỉ khách đã nhận sản phẩm mới có thể đánh giá.')
+  if (!(await deliveredItem(key))) throw new HttpError(403, 'Chỉ khách đã nhận sản phẩm mới có thể đánh giá.')
   await prisma.review.upsert({
-    where: { userId_productId: { userId, productId } },
-    create: { userId, productId, ...data }, update: { ...data, approved: false },
+    where: { userId_productId: key },
+    create: { ...key, ...data }, update: { ...data, approved: false },
   })
   return ok(res, null)
 })
 
 router.use(authenticate)
+router.get('/reviews/:productId/mine', async (req, res) => {
+  const key = reviewOwnerKey(req)
+  const [bought, review] = await Promise.all([
+    deliveredItem(key),
+    prisma.review.findUnique({
+      where: { userId_productId: key }, select: { id: true, rating: true, comment: true, approved: true, updatedAt: true },
+    }),
+  ])
+  return ok(res, { eligible: Boolean(bought), review })
+})
+router.delete('/reviews/:productId', async (req, res) => {
+  await prisma.review.deleteMany({ where: reviewOwnerKey(req) })
+  return ok(res, null)
+})
 router.get('/wishlist', async (req, res) => {
   const result = await pageOf(prisma.wishlistItem, {
     ...paging.parse(req.query), where: { userId: req.user.id, product: safeProduct },

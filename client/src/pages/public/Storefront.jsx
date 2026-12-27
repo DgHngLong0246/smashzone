@@ -31,7 +31,7 @@ export default function Storefront() {
             ? <ProductImage product={{ name: category.name, images: [{ imageUrl: category.imageUrl }] }} loading="lazy" />
             : <Grid3X3 aria-hidden="true" />}</div>
           <div className="category-card-copy"><h3>{category.name}</h3>
-            <span>{category._count.products} sản phẩm còn hàng</span><strong>Xem danh mục</strong></div>
+            <span>{category._count.products} sản phẩm đang bán</span><strong>Xem danh mục</strong></div>
         </Link></li>)}
       </ul> : <Empty title="Chưa có danh mục" />}</Resource>
     </section>

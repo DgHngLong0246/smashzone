@@ -61,32 +61,58 @@ test('shopping tools, product composition, inventory snapshots and asset safety'
   const coupon = { percent: 10, amount: null, minOrder: 100000, maxUses: 1, expiresAt: '2099-12-31', isActive: true }
   expectStatus(await manage('/admin/shopping/coupons/TEST-10', 'PUT', coupon), 200)
   expectStatus(await manage('/admin/shopping/coupons/EXPIRED', 'PUT', { ...coupon, expiresAt: '2020-01-01' }), 200)
+  expectStatus(await manage('/admin/shopping/coupons/FUTURE', 'PUT', { ...coupon, startsAt: '2099-01-01' }), 200)
+  expectStatus(await manage('/admin/shopping/coupons/CAP', 'PUT', { ...coupon, startsAt: '2020-01-01', maxDiscount: 5000 }), 200)
+  expectStatus(await manage('/admin/shopping/coupons/MINIMUM', 'PUT', { ...coupon, minOrder: 200000 }), 200)
+  expectStatus(await manage('/admin/shopping/coupons/DISABLED', 'PUT', { ...coupon, isActive: false }), 200)
+  assert.equal((await call(other, '/admin/shopping/coupons/CAP', 'PUT', coupon)).status, 403)
   const add = async (productId, quantity = 1) => expectStatus(await shop('/cart/items', 'POST', { productId, quantity }), 201)
   const initialCart = await add(racket.id)
   const racketLine = initialCart.items.find(item => item.productId === racket.id)
   const payload = { itemIds: [racketLine.id], couponCode: 'TEST-10',
     stringing: [{ itemId: racketLine.id, type: 'Dây kiểm thử', tension: 25 }] }
-  assert.equal((await checkout({ ...payload, couponCode: 'EXPIRED' })).status, 409)
+  const previewCode = code => shop('/shopping/coupon-preview', 'POST', { code, itemIds: payload.itemIds, stringing: payload.stringing })
+  for (const [code, message] of [['EXPIRED', /hết hạn/], ['FUTURE', /chưa đến ngày/], ['MINIMUM', /giá trị tối thiểu/], ['DISABLED', /đã tắt/]]) {
+    const rejected = await checkout({ ...payload, couponCode: code })
+    assert.equal(rejected.status, 409)
+    assert.match(rejected.message, message)
+  }
+  assert.equal(expectStatus(await previewCode('CAP'), 200).discount, '5000')
+  assert.equal((await prisma.coupon.findUniqueOrThrow({ where: { code: 'CAP' } })).used, 0)
   assert.equal((await checkout({ ...payload, stringing: [{ ...payload.stringing[0], tension: 35 }] })).status, 409)
   const preview = expectStatus(await shop('/shopping/coupon-preview', 'POST', {
     code: 'TEST-10', itemIds: payload.itemIds, stringing: payload.stringing,
   }), 200)
   assert.equal(preview.totalAmount, '160500')
   await add(combo.id)
-  const purchase = expectStatus(await checkout(payload), 201)
+  const orderPayload = { ...payload, idempotencyKey: randomUUID() }
+  const [created, replay] = await Promise.all([checkout(orderPayload), checkout(orderPayload)])
+  const purchase = expectStatus(created, 201)
+  assert.equal(expectStatus(replay, 201).id, purchase.id)
+  assert.equal((await prisma.coupon.findUniqueOrThrow({ where: { code: 'TEST-10' } })).used, 1)
   assert.equal(purchase.subtotal, '145000')
   assert.equal(purchase.discount, '14500')
+  assert.equal(purchase.couponCode, 'TEST-10')
+  assert.equal(purchase.totalAmount, preview.totalAmount)
   assert.equal(purchase.items[0].stringing.tension, 25)
   assert.deepEqual((await shop('/cart')).data.items.map(item => item.productId), [combo.id])
-  assert.equal((await checkout({ couponCode: 'TEST-10' })).status, 409)
+  const exhausted = await checkout({ couponCode: 'TEST-10' })
+  assert.equal(exhausted.status, 409)
+  assert.match(exhausted.message, /hết lượt/)
+  expectStatus(await manage('/admin/shopping/coupons/TEST-10', 'PUT', { ...coupon, percent: 20 }), 200)
   assert.equal((await request('/products/' + racket.slug)).data.stock, 1)
   expectStatus(await shop(addressPath + '/' + first.id, 'PUT', { ...address, shippingAddress: '67 Revised Street' }), 200)
-  assert.equal((await shop('/orders/' + purchase.id)).data.shippingAddress, address.shippingAddress)
+  const savedOrder = expectStatus(await shop('/orders/' + purchase.id), 200)
+  assert.equal(savedOrder.shippingAddress, address.shippingAddress)
+  assert.equal(savedOrder.discount, '14500')
+  assert.equal(savedOrder.totalAmount, '160500')
 
   await add(racket.id)
   assert.equal((await checkout()).status, 409, 'bundle and standalone line share the last racket')
   const selected = (await shop('/cart')).data.items.find(item => item.productId === combo.id)
   const comboOrder = expectStatus(await checkout({ itemIds: [selected.id] }), 201)
+  assert.equal(comboOrder.couponCode, null)
+  assert.equal(comboOrder.discount, '0')
   assert.equal(comboOrder.items[0].inventory.length, 2)
   assert.equal((await request('/products/' + grip.slug)).data.stock, 1)
   expectStatus(await manage('/products/' + combo.id, 'PATCH', {
@@ -106,7 +132,8 @@ test('shopping tools, product composition, inventory snapshots and asset safety'
   assert.equal(transfer.paymentStatus, 'PENDING')
   assert.equal(transfer.transferQrUrl, process.env.VIETQR_IMAGE_URL)
   const transferPath = '/admin/orders/' + transfer.id
-  assert.equal((await manage(transferPath + '/status', 'PATCH', { status: 'CONFIRMED' })).status, 409)
+  expectStatus(await manage(transferPath + '/status', 'PATCH', { status: 'CONFIRMED' }), 200)
+  assert.equal((await manage(transferPath + '/status', 'PATCH', { status: 'SHIPPING' })).status, 409)
   assert.equal((await call(other, transferPath + '/vietqr/confirm', 'POST', { reference: 'QA-VIETQR-01' })).status, 403)
   expectStatus(await manage(transferPath + '/vietqr/confirm', 'POST', { reference: 'QA-VIETQR-01' }), 200)
   expectStatus(await manage(transferPath + '/vietqr/confirm', 'POST', { reference: 'QA-VIETQR-01' }), 200)
@@ -117,14 +144,33 @@ test('shopping tools, product composition, inventory snapshots and asset safety'
   const reviewPath = '/shopping/reviews/' + racket.id
   const review = { rating: 5, comment: 'Thông số phù hợp.' }
   assert.equal((await shop(reviewPath, 'PUT', review)).status, 403)
+  assert.deepEqual(expectStatus(await shop(reviewPath + '/mine'), 200), { eligible: false, review: null })
   for (const status of ['CONFIRMED', 'SHIPPING', 'DELIVERED']) {
     expectStatus(await manage('/admin/orders/' + purchase.id + '/status', 'PATCH', { status }), 200)
   }
+  expectStatus(await manage('/admin/orders/' + purchase.id + '/cod/confirm', 'POST'), 200)
   expectStatus(await shop(reviewPath, 'PUT', review), 200)
   assert.equal((await request(reviewPath)).meta.total, 0)
   const pending = (await manage('/admin/shopping/reviews')).data[0]
   expectStatus(await manage('/admin/shopping/reviews/' + pending.id, 'PATCH', { approved: true }), 200)
   assert.equal((await request(reviewPath)).meta.average, 5)
+  expectStatus(await call(other, reviewPath, 'DELETE'), 200)
+  assert.equal((await request(reviewPath)).meta.total, 1)
+  assert.equal((await call(other, reviewPath, 'PUT', review)).status, 403)
+  const revised = { rating: 4, comment: 'Đã cập nhật nhận xét.' }
+  expectStatus(await shop(reviewPath, 'PUT', revised), 200)
+  const mine = expectStatus(await shop(reviewPath + '/mine'), 200)
+  assert.equal(mine.eligible, true)
+  assert.equal(mine.review.id, pending.id)
+  assert.equal(mine.review.comment, revised.comment)
+  assert.equal(mine.review.rating, revised.rating)
+  assert.equal((await request(reviewPath)).meta.total, 0)
+  expectStatus(await manage('/admin/shopping/reviews/' + pending.id, 'PATCH', { approved: true }), 200)
+  assert.equal((await request(reviewPath)).meta.average, 4)
+  expectStatus(await manage('/admin/shopping/reviews/' + pending.id, 'PATCH', { approved: false }), 200)
+  assert.equal((await request(reviewPath)).meta.average, null)
+  expectStatus(await shop(reviewPath, 'DELETE'), 200)
+  assert.equal(expectStatus(await shop(reviewPath + '/mine'), 200).review, null)
   assert.equal((await shop('/orders/my-orders?q=' + purchase.orderCode)).data.length, 1)
   const dashboard = expectStatus(await manage('/admin/dashboard'), 200)
   assert.equal(dashboard.collected, '220500')
@@ -133,6 +179,11 @@ test('shopping tools, product composition, inventory snapshots and asset safety'
   const bestSellers = expectStatus(await request('/shopping/best-sellers?period=30'), 200)
   assert.deepEqual(bestSellers.map(item => item.id), [racket.id])
   assert.equal((await request('/shopping/best-sellers?period=invalid')).status, 400)
+  const queued = expectStatus(await manage(transferPath + '/status', 'PATCH', { status: 'SHIPPING' }), 200)
+  assert.equal(queued.salesRecognizedAt, null)
+  const delivered = expectStatus(await manage(transferPath + '/status', 'PATCH', { status: 'DELIVERED' }), 200)
+  assert.ok(delivered.salesRecognizedAt)
+  assert.equal(expectStatus(await manage('/admin/dashboard'), 200).recognizedOrders, 2)
 
   const orphan = 'smashzone/products/test-orphan'
   const linked = 'smashzone/products/test-linked'
@@ -148,4 +199,17 @@ test('shopping tools, product composition, inventory snapshots and asset safety'
   await prisma.uploadedImage.update({ where: { publicId: linked }, data: { touchedAt: new Date('2020-01-01') } })
   const { pruneImages } = await import('../src/services/images.js')
   assert.deepEqual(await pruneImages(), [orphan])
+
+  const limited = expectStatus(await manage('/products', 'POST', { ...defaults, name: 'Vợt dùng mã giới hạn', stock: 2 }), 201)
+  expectStatus(await manage('/admin/shopping/coupons/LAST-USE', 'PUT', { ...coupon, percent: null, amount: 30000 }), 200)
+  await prisma.priceRule.create({ data: { key: JSON.stringify([limited.id, null]), cost: 50000, extra: 0, minimum: 1, margin: 5, enabled: true, rates: [3,5,10,15,20] } })
+  const attempts = await Promise.all([buyer, other].map(async actor => {
+    const cart = expectStatus(await call(actor, '/cart/items', 'POST', { productId: limited.id, quantity: 1 }), 201)
+    const itemIds = [cart.items.find(item => item.productId === limited.id).id]
+    return call(actor, '/orders', 'POST', { ...address, idempotencyKey: randomUUID(), itemIds, couponCode: 'LAST-USE' })
+  }))
+  assert.deepEqual(attempts.map(result => result.status).sort(), [201, 409])
+  assert.equal(attempts.find(result => result.status === 201).data.discount, '30000')
+  assert.match(attempts.find(result => result.status === 409).message, /hết lượt/)
+  assert.equal((await prisma.coupon.findUniqueOrThrow({ where: { code: 'LAST-USE' } })).used, 1)
 })

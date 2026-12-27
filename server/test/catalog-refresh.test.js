@@ -36,6 +36,13 @@ test('catalog refresh preserves referenced products and supports admin editing a
   assert.equal((await adminCall('/products/' + draft.id, 'PATCH', { isActive: true })).status, 400)
   assert.equal((await request('/products/' + draft.slug)).status, 404)
   assert.equal((await request('/products')).meta.total, 71)
+  const { enrichCatalogSpecs } = await import('../prisma/catalog-specs.js')
+  assert.equal(await enrichCatalogSpecs(), 44)
+  assert.equal(await enrichCatalogSpecs(), 0)
+  const astrox = expectStatus(await request('/products/yonex-astrox-77-pro'), 200)
+  assert.equal(astrox.modelCode, 'AX77-P')
+  assert.equal(astrox.specifications['Lối chơi'], 'Công thủ toàn diện')
+  assert.equal(astrox.specifications['Độ cứng'], 'Trung bình')
 
   const categories = expectStatus(await request('/categories'), 200).filter(item => item.slug !== 'cu')
   assert.deepEqual(categories.map(item => item._count.products), [10, 8, 10, 8, 8, 8, 8, 11])

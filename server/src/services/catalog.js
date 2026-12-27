@@ -127,14 +127,36 @@ async function loadBestSellers(period) {
 export async function listProducts(filters, admin = false) {
   const { q, category, brand, brands, prices, min, max, stock, sort, visibility, page, limit, promo, attrs, bundle } = filters
   const slugQuery = q && slugText(q)
-  const searchMatches = slugQuery ? await prisma.$queryRaw`
-    SELECT p.id FROM "Product" p JOIN "Brand" b ON b.id = p."brandId"
-    WHERE EXISTS (
+  const normalizedMatch = Prisma.sql`EXISTS (
       SELECT 1 FROM unnest(ARRAY[p.name, p."modelCode", b.name]) AS terms(term)
       WHERE strpos(trim(BOTH '-' FROM regexp_replace(
         replace(regexp_replace(lower(normalize(term, NFD)), U&'[\\0300-\\036f]', '', 'g'), 'đ', 'd'),
         '[^a-z0-9]+', '-', 'g')), ${slugQuery}) > 0
-    )
+    )`
+  // Keep broad keyword matches inside PostgreSQL. Only fetch relations for this page.
+  if (slugQuery && !admin && sort === 'newest' && ![category, brand, brands, prices, stock, promo, attrs, bundle].some(Boolean)
+    && min === undefined && max === undefined && !/[%_\\]/.test(q)) {
+    const pattern = '%' + q + '%'
+    const offset = (page - 1) * limit
+    const [{ total, ids }] = await prisma.$queryRaw`
+      SELECT count(*)::int AS total,
+        (array_agg(p.id ORDER BY p."createdAt" DESC, p.id))[${offset + 1}:${offset + limit}] AS ids
+      FROM "Product" p JOIN "Category" c ON c.id = p."categoryId"
+      LEFT JOIN "Brand" b ON b.id = p."brandId"
+      WHERE p."isActive" AND NOT p.archived AND c."isActive" AND (
+        p.name ILIKE ${pattern} OR p."modelCode" ILIKE ${pattern}
+        OR EXISTS (SELECT 1 FROM "ProductVariant" v WHERE v."productId" = p.id AND v."isActive" AND v.sku ILIKE ${pattern})
+        OR (b.id IS NOT NULL AND ${normalizedMatch})
+      )`
+    const items = ids?.length ? await prisma.product.findMany({
+      where: { id: { in: ids }, archived: false, isActive: true, category: { isActive: true } },
+      include: publicListInclude, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    }) : []
+    return { items: items.map(presentProduct), meta: { page, limit, total, pages: Math.ceil(total / limit) } }
+  }
+  const searchMatches = slugQuery ? await prisma.$queryRaw`
+    SELECT p.id FROM "Product" p JOIN "Brand" b ON b.id = p."brandId"
+    WHERE ${normalizedMatch}
   ` : []
   const visible = admin && visibility === 'all' ? {} : { isActive: !admin || visibility === 'active' }
   const availability = stock ? await availableInventory() : null

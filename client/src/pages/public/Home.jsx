@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, Grid3X3, LayoutGrid, Sparkles, Flame, Zap, Package, ShieldCheck, Truck } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useOutletContext } from 'react-router-dom'
 import { ProductGrid, ProductImage } from '../../components/products/ProductCard.jsx'
 import { Empty, Resource } from '../../components/common/UI.jsx'
 import { useResource } from '../../hooks/useResource.js'
@@ -74,14 +74,28 @@ function Hero({ banners }) {
           {banner
             ? <ProductImage product={{ name: banner.title, images: [{ imageUrl: banner.imageUrl }] }}
                 sizes="(min-width: 768px) 55vw, 100vw" fetchPriority={index === 0 ? 'high' : 'auto'} />
-            : <img src="/images/hero.jpg" alt="" fetchPriority="high" />}
+            : <img src="/images/hero-1280.webp" srcSet="/images/hero-720.webp 720w, /images/hero-1280.webp 1280w" sizes="(max-width: 760px) 100vw, 65vw" alt="" fetchPriority="high" />}
         </div>
       </div>
     </section>
   )
 }
 
-function Showcase({ tone, icon, title, params, path = '/products', actions, empty }) {
+function Showcase(props) {
+  const anchor = useRef(null)
+  const [ready, setReady] = useState(() => !('IntersectionObserver' in window))
+  useEffect(() => {
+    if (ready) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setReady(true)
+    }, { rootMargin: '350px 0px' })
+    observer.observe(anchor.current)
+    return () => observer.disconnect()
+  }, [ready])
+  return ready ? <ProductShowcase {...props} /> : <div ref={anchor} style={{ minHeight: 360 }} aria-hidden="true" />
+}
+
+function ProductShowcase({ tone, icon, title, params, path = '/products', actions, empty }) {
   const request = useResource(path, params)
   return (
     <section className="wrap store-section" data-tone={tone}>
@@ -165,7 +179,7 @@ function NewProducts({ categories }) {
 }
 
 export default function Home() {
-  const categories = useResource('/categories', { limit: 100 }, true)
+  const { categories } = useOutletContext()
   const banners = useResource('/shopping/banners')
   const [period, setPeriod] = useState('30')
 
@@ -184,7 +198,7 @@ export default function Home() {
             <Link to={'/products/category/' + category.slug}>
               <span className="quick-category-photo">
                 {category.imageUrl
-                  ? <ProductImage product={{ name: '', images: [{ imageUrl: category.imageUrl }] }} sizes="72px" loading="lazy" />
+                  ? <ProductImage product={{ name: '', images: [{ imageUrl: category.imageUrl.replace(/^\/images\/category-[0-8]\.jpg$/, path => path.replace('.jpg', '.webp')) }] }} sizes="72px" loading="lazy" />
                   : <Grid3X3 size={22} aria-hidden="true" />}
               </span>
               <strong>{category.name}</strong>

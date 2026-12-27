@@ -32,7 +32,7 @@ export default function Cart() {
           return <article className="cart-line" key={line.id}>
             <Link to={'/products/' + product.slug}><ProductImage product={product} /></Link>
             <div><h2><Link to={'/products/' + product.slug}>{product.name}</Link></h2>
-              <label><input type="checkbox" checked={!cart.excluded.includes(cartLineKey(line))}
+              <label className="cart-selection"><input type="checkbox" checked={!cart.excluded.includes(cartLineKey(line))}
                 onChange={event => cart.setIncluded(line, event.target.checked)} /> Thanh toán sản phẩm này</label>
               <p>{line.variant && variantLabel(line.variant) + ' · '}{money(unitPrice(line))}</p>
               {!line.available && <p className="form-error">Sản phẩm không khả dụng với số lượng này.</p>}
@@ -55,7 +55,7 @@ export default function Cart() {
         {!selected.length
         ? <p>Chọn sản phẩm cần thanh toán.</p>
         : selected.some(line => !line.available) ? <p>Điều chỉnh hoặc bỏ chọn sản phẩm không khả dụng để tiếp tục.</p>
-          : <Link className="solid" to={'/checkout?' + selection}
+          : <Link className="cta" to={'/checkout?' + selection}
               onClick={() => saveCheckoutReview(selection, selected)}>Tiến hành đặt hàng</Link>}</CartSummary></div>}
   </Page>
 }
