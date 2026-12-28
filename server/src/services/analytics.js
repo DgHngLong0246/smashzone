@@ -13,7 +13,7 @@ const refunds = recognized ? Prisma.sql`LEFT JOIN (SELECT "orderId", SUM(amount)
 const sales = Prisma.sql`SELECT o.id, o."userId", o.subtotal, ${saleDate} AS stamp, ${net} AS amount
   FROM "Order" o ${refunds} WHERE o.status = 'DELIVERED' AND o."paymentStatus" <> 'REFUNDED' AND ${saleDate} IS NOT NULL`
 
-export async function analytics(from, until) {
+export async function analytics(from, until, allProducts = false) {
   const today = new Date(Math.floor((Date.now()+offset)/day)*day-offset)
   const local = new Date(+today+offset)
   const month = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1)-offset)
@@ -46,7 +46,7 @@ export async function analytics(from, until) {
       UNION ALL (SELECT 'brand', brand, SUM(quantity)::int, SUM(amount) FROM lines
         WHERE brand IS NOT NULL GROUP BY brand ORDER BY 3 DESC, 2 LIMIT 5)
       UNION ALL (SELECT 'product', name, SUM(quantity)::int, SUM(amount) FROM lines
-        GROUP BY id,name ORDER BY 4 DESC, 2 LIMIT 10)
+        GROUP BY id,name ORDER BY 4 DESC, 2 ${allProducts ? Prisma.empty : Prisma.sql`LIMIT 10`})
       UNION ALL (SELECT 'customer', u.name, COUNT(*)::int, SUM(s.amount) FROM selected s JOIN "User" u ON u.id=s."userId"
         WHERE s."userId" IS NOT NULL GROUP BY u.id ORDER BY 4 DESC,u.id LIMIT 10)`,
     prisma.$queryRaw`

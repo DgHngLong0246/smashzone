@@ -63,7 +63,7 @@ router.get('/dashboard', async (req, res) => {
   const dateSql = Prisma.sql`${from ? Prisma.sql`AND o."deliveredAt" >= (${from} AT TIME ZONE 'UTC')` : Prisma.empty}
     ${until ? Prisma.sql`AND o."deliveredAt" < (${until} AT TIME ZONE 'UTC')` : Prisma.empty}`
   const [insights, products, users, guestOrders, orderGroups, cod, online, transfers, low, recentOrders, sales, bestSellers] = await Promise.all([
-    analytics(from, until),
+    analytics(from, until, req.query.products === 'all'),
     prisma.product.count({ where: { isActive: true, category: { isActive: true } } }),
     prisma.user.count({ where: { role: 'USER' } }),
     prisma.order.count({ where: { userId: null, createdAt: between } }),
