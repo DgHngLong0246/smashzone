@@ -44,7 +44,7 @@ export async function analytics(from, until, allProducts = false) {
       )
       SELECT 'category' AS kind, category AS name, SUM(quantity)::int AS quantity, SUM(amount) AS amount FROM lines GROUP BY category
       UNION ALL (SELECT 'brand', brand, SUM(quantity)::int, SUM(amount) FROM lines
-        WHERE brand IS NOT NULL GROUP BY brand ORDER BY 3 DESC, 2 LIMIT 5)
+        WHERE brand IS NOT NULL GROUP BY brand ORDER BY 3 DESC, 2 ${allProducts ? Prisma.empty : Prisma.sql`LIMIT 5`})
       UNION ALL (SELECT 'product', name, SUM(quantity)::int, SUM(amount) FROM lines
         GROUP BY id,name ORDER BY 4 DESC, 2 ${allProducts ? Prisma.empty : Prisma.sql`LIMIT 10`})
       UNION ALL (SELECT 'customer', u.name, COUNT(*)::int, SUM(s.amount) FROM selected s JOIN "User" u ON u.id=s."userId"

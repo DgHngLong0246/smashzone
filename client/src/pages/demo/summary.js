@@ -51,7 +51,7 @@ export function summary(snapshot, {from,to}) {
       lifetime:sum(paid,'net'), today:sum(paid.filter(o=>o.delivered===asOf),'net'),
       current:sum(paid.filter(o=>o.delivered.startsWith(asOf.slice(0,7))),'net'),
       previous:sum(paid.filter(o=>o.delivered>=previous && o.delivered<from),'net'),
-      categories:top(categories), brands:top(brands,'quantity',5), customers:top(customers), topProducts:top(ranking),
+      categories:top(categories,'amount',Infinity), brands:top(brands,'quantity',Infinity), customers:top(customers), topProducts:top(ranking,'amount',Infinity),
     },
     placed, best:top(ranking,'quantity'),
   }

@@ -10,18 +10,18 @@ const date = value => value.split('-').reverse().join('/')
 const stock = [...snapshot.products].sort((a,b)=>a.stock-b.stock)
 const tabs = ['Tổng quan','Tồn kho','Đơn hàng','Bán chạy']
 
-function Records({ tab, data }) {
+export function Records({ tab, data }) {
   const [page,setPage] = useState(0)
   const [search,setSearch] = useState('')
   const rows = tab===1 ? stock.map(p=>[p.name,p.category,p.brand,p.stock])
-    : tab===2 ? data.placed.map(o=>[o.code,date(o.placed),statusLabels[o.status],o.method,paymentLabels[o.payment],money(o.total)])
+    : tab===2 ? data.placed.map(o=>[o.code,date(o.placed),'Khách mẫu '+o.customer,o.items.map(([id,n])=>snapshot.products[id].name+' × '+n).join(', '),statusLabels[o.status],o.method,paymentLabels[o.payment],money(o.total)])
       : data.best.map(p=>[p.name,p.quantity,money(Math.round(p.amount))])
   const labels = [[],['Sản phẩm','Danh mục','Thương hiệu','Tồn kho'],
-    ['Mã đơn','Ngày đặt','Trạng thái','Phương thức','Thanh toán','Tổng tiền'],['Sản phẩm','Đã bán','Doanh thu']][tab]
+    ['Mã đơn','Ngày đặt','Khách hàng','Sản phẩm','Trạng thái','Phương thức','Thanh toán','Tổng tiền'],['Sản phẩm','Đã bán','Doanh thu']][tab]
   const filtered = rows.filter(row=>row.join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   const pages = Math.max(1,Math.ceil(filtered.length/12))
   return <section className="panel demo-list">
-    <label className="field">Tìm trong {tabs[tab].toLowerCase()}
+    <label className="field">Tìm trong {tabs[tab].toLowerCase()} mô phỏng
       <input type="search" value={search} onChange={e=>{setPage(0);setSearch(e.target.value)}}/>
     </label>
     <div className="table-panel"><table><thead><tr>{labels.map(label=><th key={label}>{label}</th>)}</tr></thead>

@@ -149,7 +149,7 @@ export function SalesReport({ data }) {
       <History key={data.monthlyRevenue.map(row=>row.month).join()} data={data}/><StatusChart data={data}/>
       <Ranking title="Doanh thu theo danh mục" rows={a.categories}/>
       <Ranking title="Thương hiệu bán chạy" rows={a.brands} quantity/>
-      <Ranking title="Sản phẩm có doanh thu cao nhất" rows={a.topProducts}/>
+      <Ranking title="Sản phẩm có doanh thu cao nhất" rows={a.topProducts.slice(0,10)}/>
       <Ranking title="Thành viên chi tiêu nhiều nhất" rows={a.customers}/>
     </div>
     <p className="sales-caption">Đơn hàng tính theo ngày đặt. Doanh thu tính theo ngày ghi nhận, phân bổ theo giá trị từng mặt hàng. So sánh với cùng số ngày liền trước.</p>
