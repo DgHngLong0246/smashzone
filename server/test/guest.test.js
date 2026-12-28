@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { processReview } from '../src/services/review.js'
 import { prisma, request, expectStatus } from './fixture.js'
 
 test('guest checkout, isolation, recovery, stale quote, single cancellation', async () => {
+  // Load services only after the fixture has configured the isolated database and JWT secret.
+  const { processReview } = await import('../src/services/review.js')
   const category = await prisma.category.create({ data: { name: 'Test', slug: 'test' } })
   const p = await prisma.product.create({ data: { name: 'Test', slug: 'test', categoryId: category.id, brandId: (await prisma.brand.create({ data: { name: 'Brand', slug: 'brand' } })).id,
     description: 'Test', price: 2000000, stock: 2 } })
