@@ -77,6 +77,11 @@ export default function Dashboard() {
         <section className="panel"><h2>Cửa hàng thật trong kỳ</h2><p>{live.orders} đơn · {money(live.revenue)} doanh thu</p><p>{live.users} tài khoản khách hàng</p></section>
         <section className="panel"><h2>Mô phỏng trong kỳ</h2><p>{sample.orders} đơn · {money(sample.revenue)} doanh thu</p><p>{sample.users} khách mẫu</p></section>
       </div>}
+      {live.shippingFinance&&<section className="panel low-stock"><h2>Vận chuyển hiện tại</h2>
+ <p>Chờ phân công {live.dispatch.ready} · Đang giao {live.dispatch.IN_TRANSIT||0} · Thành công {live.dispatch.DELIVERED||0} · Thất bại {live.dispatch.FAILED||0} · Hoàn kho {live.dispatch.RETURNED||0}</p>
+ <h2>Dòng tiền thực tế</h2><ul>
+ {Object.entries({outstanding:'COD còn phải thu trên vận đơn',received:'Shipper thu trong kỳ (gồm khoản cần kiểm tra)',placed:'Giá trị đơn đặt trong kỳ',shipping:'Phí giao hàng',settled:'COD đã đối soát trong kỳ',refunds:'Đã hoàn trong kỳ',holding:'COD chưa tất toán (gồm chênh lệch)',legacy:'COD cũ'}).map(([k,label])=><li key={k}>{label}<strong>{money(live.shippingFinance[k])}</strong></li>)}
+ </ul><Link to="/admin/performance">Hiệu suất giao hàng →</Link></section>}
       <SalesReport data={data}/>
       <h2 className="mt-6 mb-4">Hoạt động thực tế của cửa hàng</h2>
       {data.guestOrders != null && <p className="sales-caption">Đơn khách vãng lai trong kỳ · {data.guestOrders}</p>}

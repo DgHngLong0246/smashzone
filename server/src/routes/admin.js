@@ -131,10 +131,25 @@ router.get('/dashboard', async (req, res) => {
   ])
   const income = new Map(sales.map(row => [row.month, row]))
   const count = filter => orderGroups.filter(filter).reduce((total, row) => total + row._count._all, 0)
+  const [placed,delivery,settled,refunds,holding,legacy,ready,transport,outstanding,received] = await Promise.all([
+    prisma.order.aggregate({where:{createdAt:between},_sum:{totalAmount:true}}),
+    prisma.order.aggregate({where:{salesRecognizedAt:between,status:'DELIVERED'},_sum:{shippingFee:true}}),
+    prisma.settlement.aggregate({where:{status:'SETTLED',createdAt:between},_sum:{received:true}}),
+    prisma.productRefund.aggregate({where:{recordedAt:between},_sum:{amount:true}}),
+    prisma.collection.aggregate({where:{status:{not:'SETTLED'}},_sum:{amount:true}}),
+    prisma.order.aggregate({where:{shipment:null,paymentMethod:'COD',paymentStatus:'PAID',salesRecognizedAt:between},_sum:{totalAmount:true}}),
+    prisma.order.count({where:{shipment:null,status:'CONFIRMED',reviewStage:'READY'}}),
+    prisma.shipment.groupBy({by:['status'],_count:true}),
+    prisma.order.aggregate({where:{paymentMethod:'COD',paymentStatus:'PENDING',shipment:{status:{notIn:['RETURNING','HANDOVER','RETURNED','DELIVERED']}}},_sum:{totalAmount:true}}),
+    prisma.collection.aggregate({where:{collectedAt:between},_sum:{amount:true}})
+  ])
   const codCollected = cod._sum.totalAmount ?? new Prisma.Decimal(0)
   const onlineCollected = online._sum.amount ?? new Prisma.Decimal(0)
   const transferCollected = transfers._sum.totalAmount ?? new Prisma.Decimal(0)
   return ok(res, {
+    dispatch:{ready,...Object.fromEntries(transport.map(s=>[s.status,s._count]))},
+    shippingFinance:{outstanding:outstanding._sum.totalAmount??0,received:received._sum.amount??0,placed:placed._sum.totalAmount??0,shipping:delivery._sum.shippingFee??0,settled:settled._sum.received??0,
+      refunds:refunds._sum.amount??0,holding:holding._sum.amount??0,legacy:legacy._sum.totalAmount??0},
     products, users, guestOrders, orders: count(() => true), pending: count(row => row.status === 'PENDING'),
     delivered: count(row => row.status === 'DELIVERED'), cancelled: count(row => row.status === 'CANCELLED'),
     revenue: income.get(null).amount, recognizedOrders: income.get(null).count,

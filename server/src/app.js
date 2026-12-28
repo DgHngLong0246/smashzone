@@ -12,6 +12,7 @@ import admin from './routes/admin.js'
 import auth from './routes/auth.js'
 import cart from './routes/cart.js'
 import { brands, categories, products } from './routes/catalog.js'
+import delivery from './routes/delivery.js'
 import health from './routes/health.js'
 import orders from './routes/orders.js'
 import payments from './routes/payments.js'
@@ -60,6 +61,7 @@ app.use('/api/cart', cart)
 app.use('/api/orders', orders)
 app.use('/api/payments', payments)
 app.use('/api/shopping', shopping)
+app.use('/api/delivery', delivery)
 app.use('/api/admin', admin)
 app.use((_req, res) => res.status(404).json({ success: false, message: 'Không tìm thấy tài nguyên.' }))
 app.use(errorHandler)

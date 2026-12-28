@@ -294,3 +294,7 @@ Kiểm tra số liệu ngay sau khi tạo bằng db:check:demo. Bản nhỏ có 
 ### Bản trình bày trực tuyến
 
 Mở `/demo` để xem báo cáo chỉ đọc. Các bộ lọc tương đối tính đến ngày cuối trong bộ mẫu. Trang này dùng bản xuất tĩnh đã ẩn thông tin khách hàng, không truy vấn API quản trị. Từ thư mục gốc, sau khi kiểm tra database demo cục bộ, chạy `node --env-file=server/.env.demo server/prisma/export-demo.js` để làm mới snapshot. Chỉ phát hành bản xuất đã kiểm tra từ dữ liệu mô phỏng. Doanh thu demo là tiền hàng sau giảm giá, loại đơn hoàn tiền và phí vận chuyển.
+
+## Vận chuyển và thu hộ COD
+
+Xem [kiến trúc và API](SHIPPER_COD_SYSTEM.md), [thiết lập demo và migration](HUONG_DAN_DEMO_COD.md) và [kết quả kiểm thử](BAO_CAO_KIEM_THU_COD.md). Admin giao đơn tại /admin/delivery và nhận tiền tại /admin/settlements. Shipper vào /shipper. Khách theo dõi tại /account/orders.

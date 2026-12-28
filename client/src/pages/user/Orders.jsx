@@ -1,3 +1,4 @@
+import AfterSale from './AfterSale.jsx'
 import { CircleCheck } from 'lucide-react'
 import { Queue, ReviewActions, Timeline, stages } from './OrderReview.jsx'
 import { useState } from 'react'
@@ -133,14 +134,15 @@ export function OrderDetail({ guest = false, admin = false }) {
           <Link className="solid" to="/products">Tiếp tục mua sắm</Link><Link to="/register">Tạo tài khoản</Link>
           <button className="outline" onClick={() => window.print()}>In phiếu đặt hàng</button></div>
       </section>}
+      <AfterSale order={order} guest={guest} admin={admin} reload={request.reload}/>
       <div className="panel order-detail">
         <section className="order-workflow">
           <h2>{admin ? 'Xử lý đơn hàng' : 'Trạng thái đơn hàng'}</h2>
           <Timeline order={order} admin={admin} />
-          {admin && <ReviewActions order={order} reload={request.reload} />}
+          {admin && !order.shipment && <ReviewActions order={order} reload={request.reload} />}
           {order.confirmedAt && <p>Đã xác nhận lúc {formatDateTime(order.confirmedAt)}{admin && order.confirmedBy && ' · Mã nhân viên ' + order.confirmedBy}</p>}
           <div className="button-row">
-            {(transitions[order.status] ?? []).filter(status => admin ? (status === 'DELIVERED' || (status === 'SHIPPING' && order.reviewStage === 'READY')) : order.status === 'PENDING').filter(status => status === 'CANCELLED'
+            {(!order.shipment ? transitions[order.status] ?? [] : []).filter(status => admin ? status === 'DELIVERED' : order.status === 'PENDING').filter(status => status === 'CANCELLED'
               ? order.paymentMethod === 'COD' || (order.paymentStatus !== 'PAID' && !order.payments.some(payment => payment.status === 'PENDING'))
               : admin && (status === 'CONFIRMED' || order.paymentMethod === 'COD' || (order.paymentStatus === 'PAID'
                 && !order.payments.some(payment => payment.applied && payment.reviewReason)))).map(status =>
@@ -163,7 +165,7 @@ export function OrderDetail({ guest = false, admin = false }) {
         {Number(order.discount) > 0 && <p>Ưu đãi {order.couponCode} · −{money(order.discount)}</p>}
         <p><strong>Tổng cộng {money(order.totalAmount)}</strong> · {methodLabel(order.paymentMethod)}</p>
         <p>Thanh toán · {paymentLabels[order.paymentStatus]}</p>
-        {admin && order.paymentMethod === 'COD' && order.status === 'DELIVERED' && order.paymentStatus === 'PENDING' &&
+        {admin && !order.shipment && order.paymentMethod === 'COD' && order.status === 'DELIVERED' && order.paymentStatus === 'PENDING' &&
           <ConfirmButton className="solid" disabled={pending} message={'Xác nhận đã thu ' + money(order.totalAmount) + '?'}
             onConfirm={() => updateSales('/cod/confirm', {}, 'Đã xác nhận thu tiền COD.')}>Xác nhận đã thu tiền COD</ConfirmButton>}
         {admin && order.salesRecognizedAt && <section className="order-workflow form-stack">

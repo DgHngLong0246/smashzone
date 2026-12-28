@@ -101,6 +101,8 @@ export async function recordRefund(orderId, paymentId, reference) {
   return serializable(async tx => {
     const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId, orderId } })
     if (payment.status === 'REFUNDED' && payment.refundReference === reference) return
+    if (payment.applied && (await tx.productRefund.count({where:{orderId}}) || await tx.shipment.count({where:{orderId,status:{notIn:['RETURNED','DELIVERED']}}})))
+      throw new HttpError(409,'Đang giao hoặc đã ghi nhận khoản hoàn sản phẩm.')
     if (payment.status !== 'PAID' || !payment.reviewReason) throw new HttpError(409, 'Giao dịch chưa có yêu cầu hoàn tiền hợp lệ.')
     await tx.payment.update({ where: { id: paymentId }, data: {
       status: 'REFUNDED', refundReference: reference, refundedAt: new Date(),

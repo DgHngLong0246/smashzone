@@ -10,6 +10,7 @@ datasource db {
 enum Role {
   USER
   ADMIN
+  SHIPPER
 }
 
 enum OrderStatus {
@@ -36,6 +37,9 @@ enum PaymentStatus {
 }
 
 model User {
+  driver Driver?
+  notifications Notice[]
+  settlements Settlement[]
   id           String               @id @default(cuid())
   name         String
   email        String               @unique
@@ -183,6 +187,9 @@ model CartItem {
 }
 
 model Order {
+  shipment Shipment?
+  receivedAt DateTime?
+  returns ReturnRequest[]
   id              String        @id @default(cuid())
   userId          String?
   guestHash       String?
@@ -272,6 +279,7 @@ model Payment {
 }
 
 model OrderItem {
+  returns ReturnRequest[]
   pricing      Json?
   id           String          @id @default(cuid())
   orderId      String
@@ -425,4 +433,116 @@ model OrderEvent {
   internal  Json?
   createdAt DateTime @default(now())
   @@index([orderId, createdAt])
+}
+
+enum Transit {
+ ASSIGNED
+ ACCEPTED
+ PICKED_UP
+ IN_TRANSIT
+ FAILED
+ RESCHEDULED
+ RETURNING
+ HANDOVER
+ RETURNED
+ DELIVERED
+}
+enum Clearing {
+ PENDING
+ DISPUTED
+ SETTLED
+}
+enum ReturnStage {
+ REQUESTED
+ APPROVED
+ REJECTED
+ WAITING
+ RECEIVED
+ INSPECTING
+ REFUNDING
+ COMPLETED
+}
+model Driver {
+ id String @id
+ user User @relation(fields:[id], references:[id])
+ code String @unique
+ vehicle String
+ plate String
+ working Boolean @default(true)
+ shipments Shipment[]
+ receipts Settlement[]
+}
+model Shipment {
+ id String @id @default(cuid())
+ orderId String @unique
+ order Order @relation(fields:[orderId],references:[id])
+ driverId String
+ driver Driver @relation(fields:[driverId],references:[id])
+ tracking String @unique
+ status Transit @default(ASSIGNED)
+ assignedAt DateTime @default(now())
+ eta DateTime?
+ attempts Int @default(0)
+ maxAttempts Int @default(3)
+ deliveredAt DateTime?
+ updatedAt DateTime @updatedAt
+ collection Collection?
+ @@index([driverId,status,assignedAt])
+}
+model Collection {
+ shipmentId String @id
+ shipment Shipment @relation(fields:[shipmentId],references:[id])
+ expected Decimal @db.Decimal(14,2)
+ amount Decimal @db.Decimal(14,2)
+ method String
+ status Clearing
+ collectedAt DateTime @default(now())
+ settlementId String?
+ settlement Settlement? @relation(fields:[settlementId],references:[id])
+ @@index([status,collectedAt])
+ @@index([settlementId])
+}
+model Settlement {
+ id String @id
+ driverId String
+ driver Driver @relation(fields:[driverId],references:[id])
+ expected Decimal @db.Decimal(16,2)
+ received Decimal @db.Decimal(16,2)
+ method String
+ reference String? @unique
+ note String
+ status Clearing
+ adminId String
+ admin User @relation(fields:[adminId],references:[id])
+ createdAt DateTime @default(now())
+ collections Collection[]
+ @@index([driverId,createdAt])
+}
+model ReturnRequest {
+ id String @id @default(cuid())
+ orderId String
+ order Order @relation(fields:[orderId],references:[id])
+ itemId String
+ item OrderItem @relation(fields:[itemId],references:[id])
+ kind String
+ quantity Int
+ reason String
+ image String?
+ stage ReturnStage @default(REQUESTED)
+ resolution String?
+ refund Decimal? @db.Decimal(14,2)
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@index([orderId,itemId])
+ @@index([stage,createdAt])
+}
+model Notice {
+ id String @id @default(cuid())
+ userId String
+ user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+ message String
+ path String
+ createdAt DateTime @default(now())
+ readAt DateTime?
+ @@index([userId,createdAt])
 }

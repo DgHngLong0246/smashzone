@@ -19,7 +19,8 @@ const themes = [
   ['light', 'Sáng'], ['dark', 'Tối'], ['system', 'Theo hệ thống'],
 ]
 
-function ThemePicker() {
+import Notices from '../Notices.jsx'
+export function ThemePicker() {
   const [preference, setPreference] = useState(() => document.documentElement.dataset.themePreference ?? 'system')
   const [isDark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
   const action = isDark ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'
@@ -190,6 +191,7 @@ export default function StoreLayout() {
 
           {/* Actions */}
           <div className="actions">
+            {user && <Notices/>}
             <ThemePicker />
             {user ? <>
               {user.role === 'ADMIN' && <Link to="/admin" className="solid" style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}><LayoutDashboard size={17} />Quản trị</Link>}

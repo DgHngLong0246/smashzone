@@ -29,14 +29,15 @@ export function Timeline({ order, admin }) {
     {order.deliveryEstimate && <p>Dự kiến giao {formatDateTime(order.deliveryEstimate)}</p>}
     {!history.length && <p>Đặt lúc {formatDateTime(order.createdAt)}</p>}
     <ol className="order-events">{history.map((h,i) => <li key={i}>
-      <strong>{h.message}</strong> · {formatDateTime(h.createdAt)}
+      <strong><span style={{color:i===history.length-1?'var(--color-accent)':'#17aa88'}}>{i===history.length-1?'●':'✓'}</span> {h.message}</strong> · {formatDateTime(h.createdAt)}
       {admin && <small className="block">{h.actor && 'Nhân viên / khách ' + h.actor} {({ PHONE: 'Điện thoại', MESSAGE: 'Tin nhắn', RECORD: 'Đối chiếu hồ sơ' })[h.internal?.method]}
         {h.action === 'CONTACT' && ' · ' + h.internal?.reason} {h.internal?.note}
         {h.internal?.next && ' · Hẹn ' + formatDateTime(h.internal.next)}
         {h.internal?.before && <details><summary>Chi tiết sửa · {h.internal.reason}</summary>
           {Object.entries(h.internal.before).map(([k,v]) => v !== h.internal.after[k] && <p key={k}>{k} · {v || '—'} → {h.internal.after[k] || '—'}</p>)}</details>}
       </small>}
-    </li>)}</ol>
+    </li>)}
+    {!['DELIVERED','CANCELLED'].includes(order.status)&&[['CONFIRMED','Cửa hàng xác nhận'],['PACKING','Đóng gói'],['PICKED_UP','Bàn giao vận chuyển'],['SHIPPING','Đang giao hàng'],['DELIVERED','Giao thành công']].filter(([action])=>!history.some(h=>h.action===action)).map(([action,label])=><li key={action} style={{opacity:.75}}>○ {label} · Chưa ghi nhận</li>)}</ol>
     {order.nextContactAt && <p>Hẹn liên hệ {formatDateTime(order.nextContactAt)}</p>}
     {order.status === 'PENDING' && <p>Cửa hàng sẽ kiểm tra và xác nhận đơn trong thời gian sớm nhất. <Link to="/contact">Liên hệ cửa hàng</Link></p>}
     {order.status === 'CANCELLED' && <div className="button-row">{order.items.map(i => <Link className="outline" key={i.id} to={'/products/' + i.product.slug}>Mua lại · {i.productName}</Link>)}</div>}

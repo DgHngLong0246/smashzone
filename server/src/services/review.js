@@ -24,6 +24,7 @@ export function processReview(id, actor, body) {
     const order = await tx.order.findUniqueOrThrow({ where: { id } })
     if (order.updatedAt.toISOString() !== version || !['PENDING','CONFIRMED'].includes(order.status))
       throw new HttpError(409, 'Đơn đã thay đổi. Tải lại trước khi xử lý.')
+    if (await tx.shipment.findUnique({where:{orderId:id}})) throw new HttpError(409,'Đã bàn giao điều phối.')
     const details = { note, reason: reason ?? null, method: input.method ?? null }
     if (action === 'CANCELLED' || action === 'CONFIRMED') {
       if (action === 'CONFIRMED' && order.status !== 'PENDING') throw new HttpError(409, 'Đơn đã được xác nhận.')

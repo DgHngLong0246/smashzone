@@ -1,15 +1,17 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import StoreLayout from './components/layout/StoreLayout.jsx'
 import SectionLayout from './components/layout/SectionLayout.jsx'
 import { Loading, NotFound } from './components/common/UI.jsx'
 import { StoreProvider } from './contexts/StoreContext.jsx'
-import { AuthProvider } from './contexts/AuthContext.jsx'
+import { AuthProvider, useAuth } from './contexts/AuthContext.jsx'
 import { CartProvider } from './contexts/CartContext.jsx'
 import { WishlistProvider } from './contexts/WishlistContext.jsx'
 import { AdminRoute, ProtectedRoute } from './routes/Access.jsx'
 import { About, Brands, Contact, Policy } from './pages/public/InfoPages.jsx'
 
+const Delivery = lazy(() => import('./pages/Delivery.jsx'))
+const Notices = lazy(() => import('./components/Notices.jsx'))
 const Promotions = lazy(() => import('./pages/admin/Promotions.jsx'))
 const Offers = lazy(() => import('./pages/public/Offers.jsx'))
 const Home = lazy(() => import('./pages/public/Home.jsx'))
@@ -45,12 +47,24 @@ const adminLinks = [
   ['/admin', 'Tổng quan'], ['/admin/products', 'Sản phẩm'], ['/admin/orders', 'Đơn hàng'],
   ['/admin/users', 'Người dùng'], ['/admin/categories', 'Danh mục'], ['/admin/brands', 'Thương hiệu'],
   ['/admin/promotions', 'Giá vốn & ưu đãi'], ['/admin/coupons', 'Mã ưu đãi'], ['/admin/reviews', 'Đánh giá'],
+  ['/admin/drivers','Quản lý Shipper'], ['/admin/delivery','Quản lý vận chuyển'],
+  ['/admin/settlements','Đối soát COD'], ['/admin/failed','Đơn giao thất bại'],
+  ['/admin/returns','Đổi trả và hoàn hàng'], ['/admin/performance','Báo cáo vận chuyển'], ['/admin/activity','Nhật ký xử lý'],
   ['/admin/banners', 'Banner'],
 ]
 
 export default function App() {
   return (
-    <StoreProvider><AuthProvider><CartProvider><WishlistProvider>
+    <StoreProvider><AuthProvider><Workspace /></AuthProvider></StoreProvider>
+  )
+}
+function Workspace(){
+  const {user,loading}=useAuth()
+  const {pathname}=useLocation()
+  if(loading) return <Loading/>
+  if(user?.role==="SHIPPER") return pathname.startsWith("/shipper") ? <Suspense fallback={<Loading/>}><Delivery key={pathname}/></Suspense> : <Navigate replace to="/shipper"/>
+  if(pathname.startsWith("/shipper")) return <Navigate replace to={user?"/":"/login"}/>
+  return ( <CartProvider><WishlistProvider>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route element={<StoreLayout />}>
@@ -75,6 +89,7 @@ export default function App() {
               <Route path="checkout" element={<Checkout />} />
               <Route path="payment-result" element={<PaymentResult />} />
               <Route element={<ProtectedRoute />}>
+              <Route path="notifications" element={<Notices full/>}/>
               <Route path="account" element={<SectionLayout label="Tài khoản" links={accountLinks} />}>
                 <Route index element={<Profile />} />
                 <Route path="orders" element={<MyOrders />} />
@@ -86,6 +101,7 @@ export default function App() {
               <Route element={<AdminRoute />}>
                 <Route path="admin" element={<SectionLayout label="Quản trị" links={adminLinks} />}>
                   <Route index element={<Dashboard />} />
+                  {["drivers","delivery","settlements","failed","returns","performance","activity"].map(page=><Route key={page} path={page} element={<Delivery key={page}/>}/>)}
                   <Route path="products" element={<ManageProducts />} />
                   <Route path="products/new" element={<ProductEditor />} />
                   <Route path="products/:id/edit" element={<ProductEditor />} />
@@ -105,6 +121,6 @@ export default function App() {
           </Route>
         </Routes>
       </Suspense>
-    </WishlistProvider></CartProvider></AuthProvider></StoreProvider>
+    </WishlistProvider></CartProvider>
   )
 }
