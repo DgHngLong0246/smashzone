@@ -1,5 +1,13 @@
 # Kiểm tra VNPAY
 
+## Thanh toán mô phỏng tại máy
+
+Khởi động PostgreSQL và dùng schema đã tạo theo [hướng dẫn demo](HUONG_DAN_DEMO_COD.md). Giữ NODE_ENV=test và TEST_DATABASE_URL trỏ đến schema shipping_demo có dữ liệu. Build frontend với VITE_API_URL=/api. Chạy `node server/demo-payment.mjs` tại thư mục gốc thay cho server thông thường, rồi mở http://127.0.0.1:4180/try.
+
+Chọn **Tạo đơn thử và xem số tiền**, sau đó **Thanh toán thử**. Mỗi lần tạo đơn sẽ giữ một ống cầu trong kho demo. Trình mô phỏng dùng khóa riêng theo phiên, gửi IPN có chữ ký tới API trên máy rồi chuyển về trang kết quả. Không nhập thông tin thẻ. Đơn đã trả tiền vẫn cần giao thành công để ghi nhận doanh thu. Máy chủ này chỉ dành cho thử nghiệm cục bộ.
+
+## Kết nối cổng VNPAY
+
 Thông báo “Website này chưa được phê duyệt” xuất hiện tại cổng thanh toán. Đối chiếu mã website và môi trường với VNPAY trước khi thử lại. Phản hồi IPN không xác nhận trạng thái phê duyệt.
 
 1. Đối chiếu VNPAY_TMN_CODE trên Render với mã trong Merchant Admin của đúng môi trường. Yêu cầu cấp lại khóa đã lộ, cập nhật VNPAY_HASH_SECRET trong biến môi trường máy chủ. Không đưa khóa vào frontend, ảnh chụp hoặc Git.
