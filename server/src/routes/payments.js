@@ -3,12 +3,12 @@ import { prisma } from '../config/prisma.js'
 import { authenticate } from '../middleware/auth.js'
 import { identifier, ok } from '../utils/http.js'
 import { settlePayment, startPayment } from '../services/payments.js'
-import { validCallback, vnpayAmount, vnpayConfig } from '../services/vnpay.js'
+import { checkoutVnpayConfig, validCallback, vnpayAmount, vnpayConfig } from '../services/vnpay.js'
 import { vietqrImage } from '../services/vietqr.js'
 
 const router = Router()
 router.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next() })
-router.get('/methods', (_req, res) => ok(res, { vnpay: Boolean(vnpayConfig()), vietqr: Boolean(vietqrImage()), checkoutReview: true }))
+router.get('/methods', (_req, res) => ok(res, { vnpay: Boolean(checkoutVnpayConfig()), vietqr: Boolean(vietqrImage()), checkoutReview: true }))
 router.get('/vnpay/ipn', async (req, res) => {
   const config = vnpayConfig()
   if (!config) return res.json({ RspCode: '99', Message: 'Service unavailable' })

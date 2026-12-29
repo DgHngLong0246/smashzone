@@ -2,7 +2,7 @@ import { prisma } from '../config/prisma.js'
 import { HttpError } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
 import { changeOrder } from './orders.js'
-import { paymentDraft, paymentUrl, queryVnpay, requireVnpay, vnpayAmount } from './vnpay.js'
+import { paymentDraft, paymentUrl, queryVnpay, requireCheckoutVnpay, requireVnpay, vnpayAmount } from './vnpay.js'
 
 function paidDate(value) {
   const fields = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(String(value ?? ''))
@@ -20,7 +20,7 @@ async function closeRefundedOrder(tx, order) {
 }
 
 export async function startPayment(userId, orderId, ip) {
-  const config = requireVnpay()
+  const config = requireCheckoutVnpay()
   const { order, payment } = await serializable(async tx => {
     const order = await tx.order.findUniqueOrThrow({ where: { id: orderId, ...(typeof userId === 'object' && userId ? userId : { userId }), paymentMethod: 'VNPAY' } })
     if (!['PENDING', 'CONFIRMED'].includes(order.status) || ['PAID', 'REFUNDED'].includes(order.paymentStatus)) throw new HttpError(409, 'Đơn hàng không còn chờ thanh toán.')

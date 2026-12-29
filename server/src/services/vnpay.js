@@ -12,6 +12,22 @@ export function vnpayConfig() {
   } catch { return null }
 }
 
+// Keep IPN and reconciliation available for transactions already issued.
+export function checkoutVnpayConfig() {
+  const config = vnpayConfig()
+  if (!config || process.env.VNPAY_CHECKOUT_ENABLED === 'false') return null
+  const sandbox = new URL(config.payment).hostname === 'sandbox.vnpayment.vn'
+  if (sandbox !== (new URL(config.query).hostname === 'sandbox.vnpayment.vn')) return null
+  if (sandbox && process.env.NODE_ENV === 'production' && process.env.VNPAY_ALLOW_SANDBOX !== 'true') return null
+  return config
+}
+
+export function requireCheckoutVnpay() {
+  const config = checkoutVnpayConfig()
+  if (!config) throw new HttpError(503, 'VNPAY tạm ngừng nhận thanh toán. Vui lòng chọn phương thức khác.')
+  return config
+}
+
 export function requireVnpay() {
   const config = vnpayConfig()
   if (!config) throw new HttpError(503, 'Thanh toán VNPAY chưa được cấu hình.')

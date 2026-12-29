@@ -4,7 +4,7 @@ import { HttpError } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
 import { guestCart } from "./guest.js"
 import { amountFor, applyStringing, findCart, selectCheckoutItems, unitPrice, usableStock } from './cart.js'
-import { paymentDraft, requireVnpay, vnpayAmount } from './vnpay.js'
+import { paymentDraft, requireCheckoutVnpay, vnpayAmount } from './vnpay.js'
 import { priceLines, snapshot } from './pricing.js'
 import { couponTotals } from './coupons.js'
 import { componentSnapshot } from './inventory.js'
@@ -82,7 +82,7 @@ export function checkoutCart(userId, { guestHash, guestItems, idempotencyKey, it
       throw new HttpError(400, 'Chuyển khoản VietQR cần số tiền nguyên VND lớn hơn 0. Vui lòng chọn COD cho đơn này.')
     }
     if (online) {
-      requireVnpay()
+      requireCheckoutVnpay()
       vnpayAmount(totals.totalAmount)
     }
     const items = selected.map(item => {
