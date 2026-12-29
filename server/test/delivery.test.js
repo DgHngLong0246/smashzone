@@ -78,7 +78,13 @@ test('dispatch, role isolation, COD replay, reconciliation, returns, failed deli
   assert.equal((await report('')).settled,o.totalAmount)
   expectStatus(await request('/admin/dashboard',{cookie:customer.cookie}),403)
   assert.equal(await db.collection.count(),1)
-  await call(customer,'/orders/'+o.id+'/receive',{})
+  assert.equal((await db.order.findUnique({where})).receivedAt,null)
+  const missing='/orders/'+o.id+'/missing'
+  await call(customer,missing,{})
+  await call(customer,missing,{})
+  assert.equal(await db.orderEvent.count({where:{orderId:o.id,action:'NOT_RECEIVED'}}),1)
+  assert.equal(await db.notice.count({where:{userId:a.id,path:'/admin/orders/'+o.id,message:{contains:'chưa nhận'}}}),1)
+  assert.equal(before,await stamp())
   const item={itemId:o.items[0].id,quantity:1,kind:'REFUND',reason:'Lỗi'}
   const url='/orders/'+o.id+'/returns'
   await call(customer,url,item)

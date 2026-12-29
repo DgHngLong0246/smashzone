@@ -6,7 +6,7 @@ import { authenticate, adminOnly } from '../middleware/auth.js'
 import { registration, phone } from '../validators/auth.js'
 import { ok, HttpError, identifier as key } from '../utils/http.js'
 import { serializable } from '../utils/transaction.js'
-import { assign,move,settle,receive,requestReturn,processReturn } from '../services/delivery.js'
+import { assign,move,settle,reportMissing,requestReturn,processReturn } from '../services/delivery.js'
 
 const router=Router()
 export default router
@@ -25,7 +25,7 @@ const staff=(req,res,next)=>{
 const write=fn=>async(req,res)=>ok(res,(await fn(req))??null)
 router.get('/notices',async(req,res)=>ok(res,await db.notice.findMany({where:{userId:req.user.id},orderBy:{createdAt:'desc'}})))
 router.patch('/notices',write(req=>db.notice.updateMany({where:{userId:req.user.id,readAt:null,id:z.strictObject({id:key.optional()}).parse(req.body).id},data:{readAt:new Date()}})))
-router.post('/orders/:id/receive',write(req=>serializable(tx=>receive(tx,req.params.id,req.user.id))))
+router.post('/orders/:id/missing',write(req=>serializable(tx=>reportMissing(tx,req.params.id,req.user.id))))
 router.post('/orders/:id/returns',write(req=>serializable(tx=>requestReturn(tx,req.user.id,req.params.id,z.strictObject({
   itemId:key,quantity:z.number().int().positive().max(99),kind:z.enum(['EXCHANGE','REFUND']),reason:text.min(2),image
 }).parse(req.body)))))

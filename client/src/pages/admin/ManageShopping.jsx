@@ -100,7 +100,7 @@ export function ManageReviews() {
       <strong>{review.product.name} · {review.rating}/5</strong>
       <p>{review.user.name} · {formatDate(review.createdAt)} · {review.approved ? 'Đang hiển thị' : 'Đang ẩn'}</p>
       <p className="break-words">{review.comment}</p>
-      <ConfirmButton disabled={pending} message="Cập nhật hiển thị đánh giá này?" onConfirm={() => moderate(review)}>{review.approved ? 'Ẩn' : 'Duyệt'}</ConfirmButton>
+      <ConfirmButton disabled={pending} message="Cập nhật hiển thị đánh giá này?" onConfirm={() => moderate(review)}>{review.approved ? 'Ẩn' : 'Hiện lại'}</ConfirmButton>
     </li>)}</ul> : <Empty title="Chưa có đánh giá" />}
     <Pagination meta={meta} onPage={setPage} />
   </>}</Resource></Page>

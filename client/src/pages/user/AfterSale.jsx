@@ -37,7 +37,13 @@ export default function AfterSale({order:o,admin,guest,reload}){
  {admin&&!s&&o.reviewStage==='READY'&&<Link to="/admin/delivery">Phân công giao hàng →</Link>}
  <div className="button-row">
  <button className="outline" onClick={invoice}>In / lưu PDF phiếu mua hàng</button>
- {o.receivedAt?<span>Đã nhận lúc {formatDateTime(o.receivedAt)}</span>:member&&o.status==='DELIVERED'&&<Action title="Đã nhận hàng" path={base+'/receive'} reload={reload}>Bạn đã nhận được kiện hàng?</Action>}
+ {member && o.status==='DELIVERED' && !o.receivedAt && (
+   o.history?.some(event=>event.action==='NOT_RECEIVED')
+     ? <span role="status">Đã báo cửa hàng kiểm tra việc giao hàng.</span>
+     : <Action title="Báo chưa nhận được hàng" path={base+'/missing'} reload={reload}>
+         Bạn chưa nhận được đơn {o.orderCode}? Cửa hàng sẽ nhận thông báo để kiểm tra.
+       </Action>
+ )}
  </div>
  {done&&o.items.map(i=><div key={i.id} className="button-row"><strong>{i.productName} {i.variantLabel}</strong>
  {i.product&&<><Link to={'/products/'+i.product.slug}>Đánh giá sản phẩm</Link><button disabled={pending||loading} className="outline" onClick={()=>buy(i)}>Mua lại</button></>}

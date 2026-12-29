@@ -49,11 +49,12 @@ router.put('/reviews/:productId', authenticate, async (req, res) => {
   const key = reviewOwnerKey(req)
   const data = reviewWrite.parse(req.body)
   if (!(await deliveredItem(key))) throw new HttpError(403, 'Chỉ khách đã nhận sản phẩm mới có thể đánh giá.')
-  await prisma.review.upsert({
+  const saved = await prisma.review.upsert({
     where: { userId_productId: key },
-    create: { ...key, ...data }, update: { ...data, approved: false },
+    create: { ...key, ...data, approved: true }, update: data,
+    select: { approved: true },
   })
-  return ok(res, null)
+  return ok(res, saved)
 })
 
 router.use(authenticate)

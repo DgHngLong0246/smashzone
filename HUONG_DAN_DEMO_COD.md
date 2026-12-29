@@ -27,7 +27,7 @@ Trong cửa sổ trên chạy `node server/src/server.js` để không nạp .en
 
 1. Admin vào /admin/delivery chọn đơn chờ phân công của buyer1, giao cho ship1. Với đơn mới, vào Đơn hàng xác nhận liên hệ, đóng gói và chuyển sẵn sàng trước.
 2. ship1 vào /shipper/orders, nhận đơn, lấy hàng, bắt đầu giao. Kiểm tra số tiền, xác nhận giao và nhập đúng tiền mặt. Mở Thu hộ.
-3. buyer1 vào /account/orders, xem hành trình, xác nhận nhận, lưu phiếu bằng tùy chọn Save as PDF của trình duyệt. Chọn sản phẩm để đổi trả.
+3. buyer1 vào /account/orders, xem hành trình, đánh giá sản phẩm ngay sau khi giao, lưu phiếu bằng tùy chọn Save as PDF của trình duyệt. Chọn sản phẩm để đổi trả.
 4. Admin vào /admin/settlements, chọn đúng khoản trên, lập phiếu và xác nhận số tiền. So sánh với /admin trước và sau. In phiếu và xuất CSV. Dùng khoản khác để thử số lệch.
 5. Thử ship2 nhận đơn đã phân công, lấy hàng, giao thất bại, chọn lý do, hẹn lại hoặc chuyển hoàn và bàn giao. Admin vào /admin/failed kiểm hàng trước khi ghi kho.
 6. Vào /admin/returns duyệt yêu cầu mẫu. Chỉ xác nhận hoàn khi có chứng từ. Trên demo dùng mã thử riêng. Kiểm tra chuông và nhật ký.

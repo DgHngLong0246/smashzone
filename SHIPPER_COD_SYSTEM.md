@@ -31,7 +31,7 @@ Admin được đổi người trước khi lấy hàng. Mặc định sau 3 l�
 |Quyền|Phương thức và đường dẫn|Tác dụng|
 |---|---|---|
 |Chủ tài khoản|GET, PATCH /notices|Danh sách, đánh dấu một hoặc tất cả|
-|Chủ đơn thành viên|POST /orders/:id/receive, /orders/:id/returns|Xác nhận nhận hàng, gửi yêu cầu theo dòng|
+|Chủ đơn thành viên|POST /orders/:id/missing, /orders/:id/returns|Báo chưa nhận hàng, gửi yêu cầu theo dòng|
 |Admin, shipper|GET /|Vận đơn, phiếu và hồ sơ theo quyền|
 |Admin, shipper|POST /shipments/:id|Chuyển trạng thái. Shipper chỉ được xử lý đơn của mình. Admin kiểm hàng, quyết định sau thất bại và xác minh thiếu tiền|
 |Admin|POST /drivers, PATCH /drivers/:id|Tạo và sửa tài xế. Khóa qua PATCH /api/admin/users/:id/status|
@@ -44,7 +44,7 @@ GET /api/admin/dashboard bổ sung dispatch và shippingFinance. Toàn bộ tổ
 ## Cách đọc tiền
 
 - Tiền hàng = tạm tính − giảm giá. COD = tiền hàng + phí vận chuyển. Đơn đã trả trước không tạo Collection.
-- Giao và thu đủ tạo mốc doanh số duy nhất. Thu sai tạo DISPUTED, cần Admin xác minh và ghi lý do. Người mua xác nhận nhận hàng chỉ thay đổi receivedAt.
+- Giao và thu đủ tạo mốc doanh số duy nhất. Thu sai tạo DISPUTED, cần Admin xác minh và ghi lý do. Khách không cần xác nhận lại. Báo chưa nhận hàng tạo sự kiện NOT_RECEIVED và thông báo cho Admin một lần, giữ nguyên doanh số và trạng thái thanh toán. Đánh giá mới của thành viên đã mua sản phẩm trong đơn đã giao hiển thị ngay. Admin có thể ẩn và hiện lại.
 - Phải bàn giao = tổng tiền thu đã xác minh được chọn. Chênh lệch = thực nhận − phải bàn giao. Chỉ phiếu khớp được tính vào tiền đã đối soát. Phiếu lệch giữ nguyên để kiểm tra, chưa phân bổ số tiền nhận một phần cho từng vận đơn.
 - Ví dụ đơn 2.000.000 ₫ giảm 100.000 ₫, vận chuyển 30.000 ₫ có doanh số hàng 1.900.000 ₫. Thu hộ 1.930.000 ₫. Khi đối soát đủ, số chưa tất toán giảm 1.930.000 ₫ và tiền đã đối soát tăng tương ứng. Doanh số giữ nguyên.
 - Khoảng ngày Việt Nam dùng UTC+7. Đặt hàng theo createdAt, giao theo deliveredAt, doanh số theo salesRecognizedAt, thu hộ theo collectedAt, phiếu theo createdAt và hoàn sản phẩm theo recordedAt. Số chưa tất toán là số hiện tại gồm khoản còn tranh chấp. Tiền hoàn sản phẩm tối đa bằng tiền hàng sau giảm, không kèm phí vận chuyển.

@@ -115,11 +115,17 @@ export function settle(actor,input){
     return bill
   },['P2002'])
 }
-export async function receive(tx,orderId,userId){
-  const order=await tx.order.findFirstOrThrow({where:{id:orderId,userId,status:'DELIVERED'}})
-  if(!order.receivedAt){
-    await tx.order.update({where:{id:orderId},data:{receivedAt:new Date()}})
-    await log(tx,orderId,userId,'RECEIVED','Khách đã xác nhận nhận hàng')
+export async function reportMissing(tx,orderId,userId){
+  const order = await tx.order.findFirstOrThrow({
+    where: { id: orderId, userId, status: 'DELIVERED' },
+    select: { orderCode: true, receivedAt: true }
+  })
+  ensure(!order.receivedAt)
+  if (await tx.orderEvent.findFirst({where:{orderId,action:'NOT_RECEIVED'}})) return
+  await log(tx,orderId,userId,'NOT_RECEIVED','Khách báo chưa nhận được hàng')
+  const admins = await tx.user.findMany({where:{role:'ADMIN',isActive:true},select:{id:true}})
+  for (const admin of admins) {
+    await notify(tx,admin.id,order.orderCode+' · Khách báo chưa nhận được hàng','/admin/orders/'+orderId)
   }
 }
 export async function requestReturn(tx,userId,orderId,input){
