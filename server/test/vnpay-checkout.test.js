@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkoutVnpayConfig, requireCheckoutVnpay, requireVnpay } from '../src/services/vnpay.js'
 
-test('sandbox checkout is opt-in on production, existing callbacks stay configured', t => {
+test('sandbox checkout is labeled and can be disabled independently of callbacks', t => {
   const old = { ...process.env }
   t.after(() => { process.env = old })
   Object.assign(process.env, {
@@ -13,6 +13,8 @@ test('sandbox checkout is opt-in on production, existing callbacks stay configur
   })
   delete process.env.VNPAY_ALLOW_SANDBOX
   delete process.env.VNPAY_CHECKOUT_ENABLED
+  assert.equal(requireCheckoutVnpay().sandbox, true)
+  process.env.VNPAY_ALLOW_SANDBOX = 'false'
   assert.equal(checkoutVnpayConfig(), null)
   assert.throws(requireCheckoutVnpay, /tạm ngừng/)
   assert.ok(requireVnpay())
@@ -21,7 +23,7 @@ test('sandbox checkout is opt-in on production, existing callbacks stay configur
   process.env.VNPAY_API_URL = 'https://gateway.example.test/query'
   assert.equal(checkoutVnpayConfig(), null)
   process.env.VNPAY_PAYMENT_URL = 'https://gateway.example.test/pay'
-  assert.ok(requireCheckoutVnpay())
+  assert.equal(requireCheckoutVnpay().sandbox, false)
   process.env.VNPAY_CHECKOUT_ENABLED = 'false'
   assert.equal(checkoutVnpayConfig(), null)
   assert.ok(requireVnpay())
