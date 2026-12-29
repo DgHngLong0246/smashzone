@@ -50,6 +50,12 @@ const actions = { CONFIRMED: 'Xác nhận đơn', CONTACT: 'Hẹn liên hệ l�
 export function ReviewActions({ order, reload }) {
   const dialog = useRef(null)
   const [action, choose] = useState('CONFIRMED')
+  const [checks, setChecks] = useState(0)
+  useEffect(() => {
+    if (order.status === 'PENDING' && window.location.hash === '#confirm' && !dialog.current?.open) {
+      dialog.current?.showModal()
+    }
+  }, [order.id, order.status])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const { notify } = useStore()
@@ -80,7 +86,10 @@ export function ReviewActions({ order, reload }) {
       {[...steps,'EDIT',...(canCancel ? ['CANCELLED'] : [])].map(key => <button key={key}
         className={key === steps[0] ? 'solid' : 'outline'} onClick={() => { choose(key); setError(''); dialog.current.showModal() }}>{actions[key]}</button>)}
     </div>
-    <dialog ref={dialog} className="dialog review-dialog">
+    <dialog ref={dialog} className="dialog review-dialog" onClose={() => {
+      dialog.current?.querySelector('form')?.reset()
+      setChecks(0)
+    }}>
       <form key={action} className="form-stack" onSubmit={submit}>
         <h2>{actions[action]}</h2>
         <p>{order.recipientName} · {order.phone} · {order.guestEmail}</p>
@@ -90,7 +99,9 @@ export function ReviewActions({ order, reload }) {
         <strong>{order.paymentMethod} · {money(order.totalAmount)} · {order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa xác nhận thu'}</strong>
         {action === 'CONFIRMED' && <>
           <label className="field">Cách xác nhận<select name="method"><option value="PHONE">Điện thoại</option><option value="MESSAGE">Tin nhắn</option><option value="RECORD">Kiểm tra hồ sơ</option></select></label>
-          {['người nhận','địa chỉ','sản phẩm'].map(v => <label key={v}><input type="checkbox" required /> Đã kiểm tra {v}</label>)}
+          <p role="status">Đã kiểm tra {checks}/3 mục. {checks < 3 && 'Tích đủ ba ô bên dưới để lưu xác nhận.'}</p>
+          {['người nhận','địa chỉ','sản phẩm'].map(v => <label key={v}><input type="checkbox" required
+            onChange={e => setChecks(e.target.form.querySelectorAll('input:checked').length)} /> Đã kiểm tra {v}</label>)}
         </>}
         {action === 'CONTACT' && <>
           <label className="field">Lý do<select name="reason">{['Không nghe máy','Không liên lạc được','Khách hẹn gọi lại','Cần xác nhận địa chỉ','Chưa quyết định','Khác'].map(v => <option key={v}>{v}</option>)}</select></label>
@@ -103,10 +114,10 @@ export function ReviewActions({ order, reload }) {
           <label className="field">Dự kiến giao<input name="estimate" type="datetime-local" defaultValue={order.deliveryEstimate ? new Date(new Date(order.deliveryEstimate).getTime()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16) : ''} /></label>
         </>}
         {['EDIT','CANCELLED'].includes(action) && <label className="field">{action === 'EDIT' ? 'Lý do sửa' : 'Lý do hủy hiển thị cho khách'}<input name="reason" required minLength="2" maxLength="250" /></label>}
-        <label className="field">Ghi chú nội bộ<textarea name="note" maxLength="500" /></label>
+        <label className="field">Ghi chú nội bộ (không bắt buộc)<textarea name="note" maxLength="500" /></label>
         {error && <p role="alert">{error}</p>}
         <div className="button-row"><button type="button" className="outline" onClick={() => dialog.current.close()}>Đóng</button>
-          <button className="solid" disabled={busy}>Lưu xác nhận</button></div>
+          <button className="solid" disabled={busy || (action === 'CONFIRMED' && checks < 3)}>Lưu xác nhận</button></div>
       </form>
     </dialog>
   </section>

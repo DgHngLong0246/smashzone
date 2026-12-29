@@ -23,7 +23,9 @@ export function OrderTable({ orders, admin = false }) {
   return <div className="panel table-panel"><table>
     <thead><tr><th>Mã đơn</th><th>Ngày đặt</th>{admin && <th>Khách / giao hàng</th>}<th>Trạng thái đơn</th><th>Thanh toán</th><th>Tổng tiền</th></tr></thead>
     <tbody>{orders.map(order => <tr key={order.id}>
-      <td><Link to={(admin ? '/admin/orders/' : '/account/orders/') + order.id}>{order.orderCode}</Link></td>
+      <td><Link to={(admin ? '/admin/orders/' : '/account/orders/') + order.id}>{order.orderCode}</Link>
+        {admin && order.status === 'PENDING' && <div><Link className="solid" to={'/admin/orders/' + order.id + '#confirm'}>Xác nhận đơn</Link></div>}
+      </td>
       <td>{formatDate(order.createdAt)}{admin && order.status === 'PENDING' && <small className="block">Chờ {Math.floor((Date.now()-Date.parse(order.createdAt))/60000)} phút</small>}</td>
       {admin && <td>{order.recipientName} · {order.userId ? 'Thành viên' : 'Khách'}<small className="block">{order.phone} · {order.shippingAddress} {order.ward} {order.province} · {order._count?.items} dòng</small></td>}<td><span className="status" data-status={order.status}>{stages[order.reviewStage] ?? statusLabels[order.status]}</span></td>
       <td>{methodLabel(order.paymentMethod)} · {paymentLabels[order.paymentStatus]}</td><td>{money(order.totalAmount)}</td>
