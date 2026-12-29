@@ -75,16 +75,18 @@ export function allocation(items, prices, coupon) {
   const smart = coupon.code === 'SZ-KHO'
   const limits = prices.map((p, i) => {
     const line = items[i]
-    if (!p.eligible) return zero
-    if (smart) return p.discount.mul(line.quantity)
+    if (smart) return p.eligible ? p.discount.mul(line.quantity) : zero
+    // Manual coupons work without a pricing rule. Respect explicit SKU restrictions.
+    if (p.rule && !p.eligible) return zero
+    if (!p.price?.gt(0) || p.stock < line.quantity) return zero
     const scope = coupon.scope ?? {}
     if ((scope.products?.length && !scope.products.includes(line.productId)) ||
         (scope.categories?.length && !scope.categories.includes(line.product.categoryId)) ||
         (scope.brands?.length && !scope.brands.includes(line.product.brandId)) ||
         (scope.skus?.length && !scope.skus.includes(p.key)) ||
         p.stock < (scope.minStock ?? 1) || (p.sale && !scope.stack)) return zero
-    const floor = safeFloor(p.cost.add(p.extra), D.max(p.rule.minimum, scope.minimum ?? 0),
-      Math.max(p.rule.margin, scope.margin ?? 0), p.fee)
+    const floor = p.cost ? safeFloor(p.cost.add(p.extra), D.max(p.rule?.minimum ?? 0, scope.minimum ?? 0),
+      Math.max(p.rule?.margin ?? 0, scope.margin ?? 0), p.fee) : zero
     if (!floor) return zero
     const cap = D.max(0, p.price.sub(floor).floor()).mul(line.quantity)
     const gross = unitPrice(line).mul(line.quantity)

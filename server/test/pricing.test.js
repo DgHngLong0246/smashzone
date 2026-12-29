@@ -82,4 +82,22 @@ test('SKU floors, allocation, stock tiers, privacy, last coupon, snapshots and r
   await revise(300000)
   assert.equal(saved.find(s=>s.pricing.discount==='100000').pricing.unitCost,'200000')
   assert.equal((await prisma.coupon.findUnique({where:{code:'LAST'}})).used,1)
+  const plain = await prisma.product.create({data:{...fields,name:'Vợt chưa cấu hình',slug:'plain',stock:3,price:4890000}})
+  const guestItems = [{productId:plain.id,quantity:1}]
+  await prisma.coupon.create({data:{...base,code:'VOT5',percent:5,maxDiscount:100000,minOrder:500000,
+    scope:{categories:[category.id],margin:5,minimum:1000}}})
+  expectStatus(await quote(guestItems,'SZ-KHO'),409)
+  expectStatus(await quote(guestItems,'OTHER'),409)
+  const manual = expectStatus(await quote(guestItems,'VOT5'),200)
+  assert.equal(manual.discount,'100000')
+  assert.equal(expectStatus(await quote(guestItems,'FIXED'),200).discount,'2000000')
+  assert.equal(expectStatus(await quote(guestItems,'SZ-BEST'),200).couponCode,'FIXED')
+  assert.ok(expectStatus(await request('/offers'),200).coupons.some(c=>c.code==='VOT5'&&c.matches.some(m=>m.id===plain.id)))
+  const {cookie}=await request('/orders/guest/session',{method:'POST'})
+  const purchase=expectStatus(await request('/orders/guest',{method:'POST',cookie,body:{...body,
+    idempotencyKey:randomUUID(),guestItems,couponCode:'VOT5',expected:{total:Number(manual.totalAmount),
+      items:[{id:manual.lines[0].id,quantity:1,unitPrice:4890000}]}}}),201)
+  assert.equal(purchase.discount,manual.discount)
+  assert.equal(purchase.totalAmount,manual.totalAmount)
+  expectStatus(await quote(guestItems,'VOT5'),409)
 })

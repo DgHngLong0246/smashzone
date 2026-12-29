@@ -69,7 +69,7 @@ function PricingTable({ rows, sales, reload }) {
       <p>{rows.filter(r => !r.cost).length} thiếu giá vốn · {rows.filter(r => r.cost && !+r.capacity).length} sát hoặc dưới ngưỡng</p>
       <p>Giảm dự kiến trên lượng tồn · {money(rows.reduce((a,r) => a + r.stock * r.discount,0))} (các combo có thể dùng chung tồn)</p>
       <p>Lãi dự kiến toàn kỳ của hàng đã giao và thu, trừ tiền hoàn, cộng vốn thu hồi · {money(sales.profit)}. Bỏ qua {sales.unknown} đơn thiếu giá vốn.</p>
-      <small>SZ-KHO chỉ giảm khi đã bật và đủ giá vốn. Chi phí bổ sung tính trên mỗi đơn vị, chưa gồm phí phát sinh ngoài cấu hình. Mọi mã đều cần giá vốn và chính sách đã bật. Nhập chi phí cố định gồm cả hỗ trợ vận chuyển dự kiến trên mỗi sản phẩm.</small>
+      <small>Sản phẩm chưa có chính sách giá vẫn dùng được mã do quản trị viên tạo. Khi thiếu giá vốn, hệ thống không thể kiểm tra lợi nhuận. SZ-KHO chỉ áp dụng khi đã bật chính sách và có đủ giá vốn.</small>
     </section>
     <div className="toolbar">
       <label className="field">Tìm theo mẫu, SKU, hãng, danh mục<input type="search" onChange={e => search(e.target.value)} /></label>

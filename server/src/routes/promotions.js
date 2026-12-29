@@ -10,10 +10,8 @@ export const offers = Router()
 export const pricing = Router()
 
 async function inventory(db, publicOnly, preview) {
-  const enabled = publicOnly ? await db.priceRule.findMany({ where: { enabled: true }, select: { key: true } }) : []
-  if (publicOnly && !enabled.length) return []
   const products = await db.product.findMany({
-    where: { archived: false, ...(publicOnly && { id: { in: enabled.map(r => JSON.parse(r.key)[0]) }, isActive: true, category: { isActive: true }, price: { not: null } }) },
+    where: { archived: false, ...(publicOnly && { isActive: true, category: { isActive: true }, price: { not: null } }) },
     include: publicListInclude, orderBy: { name: 'asc' },
   })
   const items = products.flatMap(product => (product._count.variants ? product.variants : [null])
@@ -34,7 +32,7 @@ offers.get('/', async (req, res) => {
   })
   const coupons = new Map()
   const deals = []
-  for (const row of rows.filter(r => r.eligible)) {
+  for (const row of rows) {
     const { product, variantId, price, variant } = row
     const line = { ...row, quantity: 1 }
     let saving = row.discount
