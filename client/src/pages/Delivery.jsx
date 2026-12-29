@@ -73,7 +73,8 @@ function Parcel({s,admin,data,reload,detail}){
   {cod&&['DELIVERED','RESOLVE'].includes(action)&&<><strong>Cần thu {money(o.totalAmount)}</strong><Input type="number" min="0" step="0.01" name="amount" label="Đã thu thực tế (₫)"/>
     {action==='DELIVERED'&&<Input name="method" label="Phương thức thu" options={methods}/>}</>}
   {action==='DELIVERED'&&<label><input required name="checked" type="checkbox"/> Đã giao hàng cho khách</label>}
-  {action==='RESOLVE'?<Input name="note" label="Căn cứ xác minh"/>:note}
+  {action==='RESOLVE'?<Input name="note" label="Căn cứ xác minh"/>:
+    !['ACCEPTED','PICKED_UP','IN_TRANSIT'].includes(action)&&note}
  </Action>)}
  </article>
 }
