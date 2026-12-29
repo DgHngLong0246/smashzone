@@ -291,9 +291,9 @@ Mở http://127.0.0.1:4180/admin và đăng nhập bằng tài khoản trong fil
 
 Kiểm tra số liệu ngay sau khi tạo bằng db:check:demo. Bản nhỏ có 180 đơn, từ 10 đến 20 đơn mỗi tháng, và 7–8 đơn vị cho mỗi sản phẩm đang bán. Nếu đã có bản cũ, dùng schema trống với `?schema=smashzone_demo_small` trong server/.env.demo để giữ riêng bản cũ. Lịch mô phỏng dùng bộ sinh cố định trong 12 tháng lịch đến ngày chạy, múi giờ Việt Nam. Đơn hoàn tiền mang trạng thái DELIVERED và thanh toán REFUNDED. Chỉ số số lượng bán trên Dashboard loại các đơn này, còn soldCount của danh mục đếm sản phẩm đã giao theo logic cửa hàng. Tổng doanh thu tuân theo cách tính của API quản trị. Giá trị theo danh mục phân bổ theo tỷ lệ giá từng dòng. Số đơn tính theo ngày tạo. So sánh doanh thu với khoảng liền trước có cùng số ngày. Tồn kho và số khách hàng luôn là ảnh chụp hiện tại.
 
-### Bản trình bày trực tuyến
+### Nguồn dữ liệu trang quản trị
 
-Mở `/demo` để xem báo cáo chỉ đọc. Các bộ lọc tương đối tính đến ngày cuối trong bộ mẫu. Trang này dùng bản xuất tĩnh đã ẩn thông tin khách hàng, không truy vấn API quản trị. Từ thư mục gốc, sau khi kiểm tra database demo cục bộ, chạy `node --env-file=server/.env.demo server/prisma/export-demo.js` để làm mới snapshot. Chỉ phát hành bản xuất đã kiểm tra từ dữ liệu mô phỏng. Doanh thu demo là tiền hàng sau giảm giá, loại đơn hoàn tiền và phí vận chuyển.
+Trang `/admin` lấy toàn bộ số liệu từ API của môi trường đang chạy. Đường dẫn `/demo` chuyển về `/admin`. Chỉ dùng cơ sở dữ liệu mẫu trong môi trường thử nghiệm riêng.
 
 ## Vận chuyển và thu hộ COD
 

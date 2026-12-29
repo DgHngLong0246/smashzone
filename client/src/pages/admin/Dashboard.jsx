@@ -5,12 +5,10 @@ import { Page, Pagination, Resource } from '../../components/common/UI.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { money } from '../../utils/format.js'
 import { OrderList, OrderTable } from '../user/Orders.jsx'
-import { combinedReport, sampleReport } from './reportSources.js'
-import { Records as SampleOrders } from '../demo/Demo.jsx'
 
 const tabs = ['Tổng quan', 'Tồn kho', 'Đơn hàng', 'Bán chạy']
 
-function Records({ tab, period, sample }) {
+function Records({ tab, period }) {
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const q = search.trim()
@@ -25,7 +23,7 @@ function Records({ tab, period, sample }) {
     {tab === 2 ? <OrderList admin key={q} filters={{ ...period, q: q || undefined, limit: 12 }} />
       : <Resource request={request}>{data => {
         const rows = stock ? [...data].sort((a,b) => a.stock - b.stock)
-          : [...combinedReport(data,sample).insights.topProducts].sort((a,b) => b.quantity - a.quantity || b.amount - a.amount)
+          : [...data.insights.topProducts].sort((a,b) => b.quantity - a.quantity || b.amount - a.amount)
         const matches = rows.filter(row => [row.name, row.category?.name, row.brand?.name].join(' ').toLowerCase().includes(q.toLowerCase()))
         const columns = stock ? ['Sản phẩm','Danh mục','Thương hiệu','Tồn kho'] : ['Sản phẩm','Đã bán','Doanh thu phân bổ']
         return <>
@@ -47,43 +45,22 @@ function Records({ tab, period, sample }) {
 export default function Dashboard() {
   const [period, setPeriod] = useState(() => range('annual'))
   const [tab, setTab] = useState(0)
-  const [mixed, setMixed] = useState(true)
-  const sample = mixed ? sampleReport(period) : null
-  const request = useResource(tab === 0 ? '/admin/dashboard' : null, mixed ? {...period, products:'all'} : period)
+  const request = useResource(tab === 0 ? '/admin/dashboard' : null, period)
   const summary = useResource('/admin/orders/summary')
   return <Page title="Tổng quan cửa hàng">
     {summary.data && <Link className="panel block mb-4" to="/admin/orders">Xử lý đơn hàng · {summary.data.NEW ?? 0} mới · {summary.data.CONTACT ?? 0} cần liên hệ · {summary.data.overdue} quá hạn →</Link>}
-    <section className="panel form-stack mb-4">
-      <div className="report-presets">
-        <button aria-pressed={mixed} onClick={() => setMixed(true)}>Tổng hợp · Thật + mô phỏng</button>
-        <button aria-pressed={!mixed} onClick={() => setMixed(false)}>Chỉ dữ liệu thật</button>
-      </div>
-      {mixed && <p role="status">Báo cáo đồ án có dữ liệu mô phỏng. Tồn kho, tiền đã thu và đơn cần xử lý luôn lấy từ cửa hàng thật.</p>}
-    </section>
     <div className="report-presets mb-4">{tabs.map((name,i) =>
       <button key={name} aria-pressed={tab === i} onClick={() => setTab(i)}>{name}</button>)}</div>
     <div hidden={tab === 1}><ReportFilters period={period} setPeriod={setPeriod}/></div>
-    {tab !== 0 ? <>
-      {tab === 2 && <h2 className="mb-4">Đơn hàng thật</h2>}
-      <Records tab={tab} period={period} sample={sample} key={[tab,period.from,period.to,mixed].join()} />
-      {tab === 2 && sample && <section className="mt-6">
-        <h2 className="mb-4">Lịch sử mô phỏng · {sample.orders} đơn trong kỳ · Chỉ xem</h2>
-        <SampleOrders key={period.from+period.to} tab={2} data={sample} />
-      </section>}
-    </> : <Resource request={request}>{live => {
-    const data = combinedReport(live, sample)
-    return <>
-      {sample && <div className="dashboard-grid mb-4">
-        <section className="panel"><h2>Cửa hàng thật trong kỳ</h2><p>{live.orders} đơn · {money(live.revenue)} doanh thu</p><p>{live.users} tài khoản khách hàng</p></section>
-        <section className="panel"><h2>Mô phỏng trong kỳ</h2><p>{sample.orders} đơn · {money(sample.revenue)} doanh thu</p><p>{sample.users} khách mẫu</p></section>
-      </div>}
-      {live.shippingFinance&&<section className="panel low-stock"><h2>Vận chuyển hiện tại</h2>
- <p>Chờ phân công {live.dispatch.ready} · Đang giao {live.dispatch.IN_TRANSIT||0} · Thành công {live.dispatch.DELIVERED||0} · Thất bại {live.dispatch.FAILED||0} · Hoàn kho {live.dispatch.RETURNED||0}</p>
+    {tab !== 0 ? <Records tab={tab} period={period} key={[tab,period.from,period.to].join()} />
+      : <Resource request={request}>{data => <>
+      {data.shippingFinance&&<section className="panel low-stock"><h2>Vận chuyển hiện tại</h2>
+ <p>Chờ phân công {data.dispatch.ready} · Đang giao {data.dispatch.IN_TRANSIT||0} · Thành công {data.dispatch.DELIVERED||0} · Thất bại {data.dispatch.FAILED||0} · Hoàn kho {data.dispatch.RETURNED||0}</p>
  <h2>Dòng tiền thực tế</h2><ul>
- {Object.entries({outstanding:'COD còn phải thu trên vận đơn',received:'Shipper thu trong kỳ (gồm khoản cần kiểm tra)',placed:'Giá trị đơn đặt trong kỳ',shipping:'Phí giao hàng',settled:'COD đã đối soát trong kỳ',refunds:'Đã hoàn trong kỳ',holding:'COD chưa tất toán (gồm chênh lệch)',legacy:'COD cũ'}).map(([k,label])=><li key={k}>{label}<strong>{money(live.shippingFinance[k])}</strong></li>)}
+ {Object.entries({outstanding:'COD còn phải thu trên vận đơn',received:'Shipper thu trong kỳ (gồm khoản cần kiểm tra)',placed:'Giá trị đơn đặt trong kỳ',shipping:'Phí giao hàng',settled:'COD đã đối soát trong kỳ',refunds:'Đã hoàn trong kỳ',holding:'COD chưa tất toán (gồm chênh lệch)',legacy:'COD cũ'}).map(([k,label])=><li key={k}>{label}<strong>{money(data.shippingFinance[k])}</strong></li>)}
  </ul><Link to="/admin/performance">Hiệu suất giao hàng →</Link></section>}
       <SalesReport data={data}/>
-      <h2 className="mt-6 mb-4">Hoạt động thực tế của cửa hàng</h2>
+      <h2 className="mt-6 mb-4">Hoạt động của cửa hàng</h2>
       {data.guestOrders != null && <p className="sales-caption">Đơn khách vãng lai trong kỳ · {data.guestOrders}</p>}
       {data.recognizedOrders != null && <p className="sales-caption">Đơn đã ghi nhận kể cả hoàn tiền · {data.recognizedOrders}</p>}
       <div className="dashboard-grid">
@@ -103,5 +80,5 @@ export default function Dashboard() {
       </div>
       <section className="dashboard-orders"><h2>Đơn hàng gần đây</h2><OrderTable orders={data.recentOrders} admin /></section>
     </>
-  }}</Resource>}</Page>
+  }</Resource>}</Page>
 }

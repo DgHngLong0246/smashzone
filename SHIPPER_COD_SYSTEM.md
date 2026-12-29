@@ -39,7 +39,7 @@ Admin được đổi người trước khi lấy hàng. Mặc định sau 3 l�
 |Admin|GET /returns, POST /returns/:id|Xem và xử lý đổi trả|
 |Admin|GET /activity|200 sự kiện gần nhất|
 
-GET /api/admin/dashboard bổ sung dispatch và shippingFinance. Dữ liệu tài chính vận chuyển lấy trực tiếp từ cơ sở dữ liệu, tách khỏi phần mô phỏng hiện có.
+GET /api/admin/dashboard bổ sung dispatch và shippingFinance. Toàn bộ tổng quan lấy số liệu từ API của cửa hàng.
 
 ## Cách đọc tiền
 
