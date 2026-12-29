@@ -13,6 +13,10 @@ test('sandbox checkout is labeled and can be disabled independently of callbacks
   })
   delete process.env.VNPAY_ALLOW_SANDBOX
   delete process.env.VNPAY_CHECKOUT_ENABLED
+  assert.equal(checkoutVnpayConfig(), null)
+  assert.throws(requireCheckoutVnpay, /tạm ngừng/)
+  assert.ok(requireVnpay())
+  process.env.VNPAY_CHECKOUT_ENABLED = 'true'
   assert.equal(requireCheckoutVnpay().sandbox, true)
   process.env.VNPAY_ALLOW_SANDBOX = 'false'
   assert.equal(checkoutVnpayConfig(), null)

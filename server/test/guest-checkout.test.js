@@ -8,6 +8,7 @@ test('guest checkout, recovery, privacy, inventory, payments and revenue', async
   Object.assign(process.env, {
     VIETQR_IMAGE_URL: "https://example.test/qr.png",
     VNPAY_TMN_CODE: 'TEST0001',
+    VNPAY_CHECKOUT_ENABLED: 'true',
     VNPAY_HASH_SECRET: randomUUID(),
     VNPAY_PAYMENT_URL: 'https://gateway.example.test/pay',
     VNPAY_API_URL: 'https://gateway.example.test/query',

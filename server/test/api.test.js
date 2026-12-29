@@ -7,6 +7,7 @@ import { base, expectStatus, password, prisma, request } from './fixture.js'
 const gatewaySecret = randomBytes(32).toString('hex')
 Object.assign(process.env, {
   VNPAY_TMN_CODE: 'TEST0001',
+  VNPAY_CHECKOUT_ENABLED: 'true',
   VNPAY_HASH_SECRET: gatewaySecret,
   VNPAY_PAYMENT_URL: 'https://gateway.example.test/pay',
   VNPAY_API_URL: 'https://gateway.example.test/query',

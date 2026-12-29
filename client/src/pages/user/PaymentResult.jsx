@@ -11,8 +11,11 @@ export function PaymentAction({ order }) {
   const [error, setError] = useState('')
   const attempt = order.payments[0]
   const verifying = attempt?.status === 'PENDING'
-  if (order.paymentMethod !== 'VNPAY' || !['PENDING', 'CONFIRMED'].includes(order.status) || ['PAID', 'REFUNDED'].includes(order.paymentStatus)
-      || (verifying && (attempt.reviewReason || new Date(attempt.expiresAt) <= new Date()))) return null
+  const canRetry = order.paymentMethod === 'VNPAY' && ['PENDING', 'CONFIRMED'].includes(order.status)
+    && !['PAID', 'REFUNDED'].includes(order.paymentStatus)
+    && !(verifying && (attempt.reviewReason || new Date(attempt.expiresAt) <= new Date()))
+  const methods = useResource(canRetry ? '/payments/methods' : null)
+  if (!canRetry || !methods.data?.vnpay) return null
 
   async function pay() {
     setPending(true)

@@ -15,7 +15,7 @@ export function vnpayConfig() {
 // Keep IPN and reconciliation available for transactions already issued.
 export function checkoutVnpayConfig() {
   const config = vnpayConfig()
-  if (!config || process.env.VNPAY_CHECKOUT_ENABLED === 'false') return null
+  if (!config || process.env.VNPAY_CHECKOUT_ENABLED !== 'true') return null
   const sandbox = new URL(config.payment).hostname === 'sandbox.vnpayment.vn'
   if (sandbox !== (new URL(config.query).hostname === 'sandbox.vnpayment.vn')) return null
   if (sandbox && process.env.VNPAY_ALLOW_SANDBOX === 'false') return null
