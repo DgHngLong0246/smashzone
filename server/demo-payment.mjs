@@ -45,7 +45,7 @@ app.use('/api', (req, res, next) => {
   api(req,res,next)
 })
 
-function page(content) {
+function page(content, mobile = false) {
   return `<!doctype html><html lang="vi"><meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>SmashZone · Thanh toán thử</title>
@@ -55,8 +55,11 @@ function page(content) {
   b,a{color:#5633c7}h1{font-size:23px}strong{font-size:30px;display:block}p{color:#50607a}
   button{width:100%;font:inherit;font-weight:bold;border:0;border-radius:12px;background:linear-gradient(100deg,#6436da,#3455d5);color:white;padding:14px;cursor:pointer;margin:12px 0}button:disabled{opacity:.5}
   </style><main><b>⚡ SmashZone · MÔ PHỎNG</b><h1>Thanh toán VNPAY</h1>
-  <p>Không trừ tiền thật. Không cần thẻ hay OTP.</p>${content}<a href="/products">Về cửa hàng thử nghiệm</a></main></html>`
+  <p>Không trừ tiền thật. Không cần thẻ hay OTP.</p>${content}${mobile ? '' : '<a href="/products">Về cửa hàng thử nghiệm</a>'}</main></html>`
 }
+const qr = process.env.DEMO_QR_IP
+  ? (await import('./demo-qr/phone.mjs')).startPhone(app, origin, page, process.env.DEMO_QR_IP)
+  : null
 app.get('/try', async (req,res) => {
   const product = await prisma.product.findUniqueOrThrow({where:{slug:'cau'}})
   res.send(page(`<p>Đơn thử cho khách vãng lai · 1 ống cầu</p>
@@ -92,9 +95,12 @@ app.all('/pay',async (req,res)=>{
       !['PENDING','CONFIRMED'].includes(payment.order.status)) {
     return res.status(409).send(page('<p>Giao dịch đã xử lý hoặc hết hạn.</p><a href="/try">Tạo đơn khác</a><br>'))
   }
-  if (req.method==='GET') return res.send(page(`<p>Mã đơn · ${payment.order.orderCode.replace(/[^A-Za-z0-9-]/g,'')}</p>
-    <strong>${Number(payment.amount).toLocaleString('vi-VN')} ₫</strong>
-    <form method="post"><button>Thanh toán thử</button></form>`))
+  if (req.method==='GET') {
+    const summary = `<strong>${Number(payment.amount).toLocaleString('vi-VN')} ₫</strong>
+      <small>Mã đơn · ${payment.order.orderCode.replace(/[^A-Za-z0-9-]/g,'')}</small>`
+    return res.send(page(summary + (qr ? qr(req.originalUrl, summary, payment.expiresAt)
+      : '<form method="post"><button>Thanh toán thử</button></form>')))
+  }
   if (req.method!=='POST'||req.headers.origin!==origin) return res.sendStatus(403)
   const fields={vnp_TmnCode:config.merchant,vnp_TxnRef:q.vnp_TxnRef,vnp_Amount:q.vnp_Amount,
     vnp_ResponseCode:'00',vnp_TransactionStatus:'00',vnp_TransactionNo:String(randomInt(100000000000,999999999999))}

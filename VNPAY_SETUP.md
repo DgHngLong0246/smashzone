@@ -6,6 +6,18 @@ Khởi động PostgreSQL và dùng schema đã tạo theo [hướng dẫn demo]
 
 Chọn **Tạo đơn thử và xem số tiền**, sau đó **Thanh toán thử**. Mỗi lần tạo đơn sẽ giữ một ống cầu trong kho demo. Trình mô phỏng dùng khóa riêng theo phiên, gửi IPN có chữ ký tới API trên máy rồi chuyển về trang kết quả. Không nhập thông tin thẻ. Đơn đã trả tiền vẫn cần giao thành công để ghi nhận doanh thu. Máy chủ này chỉ dành cho thử nghiệm cục bộ.
 
+### Quét mã bằng điện thoại
+
+Chạy các lệnh sau từ thư mục gốc thay cho lệnh khởi động demo ở trên. Dùng IPv4 của card Wi-Fi đang kết nối theo ipconfig, thay địa chỉ ví dụ bằng địa chỉ máy bạn.
+
+```powershell
+npm.cmd ci --prefix server/demo-qr
+$env:DEMO_QR_IP='192.168.1.6'
+node server/demo-payment.mjs
+```
+
+Mở http://127.0.0.1:4180/try trên máy tính. Tạo đơn, quét QR bằng camera điện thoại cùng Wi-Fi và chọn **Xác nhận thanh toán thử**. Máy tính tự mở kết quả. Mã chỉ dùng cho một giao dịch demo trong thời gian đếm ngược. Đây là liên kết HTTP nội bộ, chỉ dùng trên mạng riêng tin cậy. Cổng 4182 phục vụ trang xác nhận, không chia sẻ liên kết QR với người khác. Không dùng ứng dụng ngân hàng. Nếu điện thoại không kết nối, kiểm tra IP, chế độ cách ly thiết bị và quyền truy cập mạng riêng của Node.js.
+
 ## Kết nối cổng VNPAY
 
 Thông báo “Website này chưa được phê duyệt” xuất hiện tại cổng thanh toán. Đối chiếu mã website và môi trường với VNPAY trước khi thử lại. Phản hồi IPN không xác nhận trạng thái phê duyệt.
