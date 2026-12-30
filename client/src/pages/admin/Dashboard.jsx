@@ -58,7 +58,7 @@ export default function Dashboard() {
  <p>Chờ phân công {data.dispatch.ready} · Đang giao {data.dispatch.IN_TRANSIT||0} · Thành công {data.dispatch.DELIVERED||0} · Thất bại {data.dispatch.FAILED||0} · Hoàn kho {data.dispatch.RETURNED||0}</p>
  <h2>Dòng tiền thực tế</h2><ul>
  {Object.entries({outstanding:'COD còn phải thu trên vận đơn',received:'Shipper thu trong kỳ (gồm khoản cần kiểm tra)',placed:'Giá trị đơn đặt trong kỳ',shipping:'Phí giao hàng',settled:'COD đã đối soát trong kỳ',refunds:'Đã hoàn trong kỳ',holding:'COD chưa tất toán (gồm chênh lệch)',legacy:'COD cũ'}).map(([k,label])=><li key={k}>{label}<strong>{money(data.shippingFinance[k])}</strong></li>)}
- </ul><Link to="/admin/performance">Hiệu suất giao hàng →</Link></section>}
+ </ul></section>}
       <SalesReport data={data}/>
       <h2 className="mt-6 mb-4">Hoạt động của cửa hàng</h2>
       {data.guestOrders != null && <p className="sales-caption">Đơn khách vãng lai trong kỳ · {data.guestOrders}</p>}

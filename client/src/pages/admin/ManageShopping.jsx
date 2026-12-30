@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { ConfirmButton, Empty, Page, Pagination, Resource } from '../../components/common/UI.jsx'
 import { useResource } from '../../hooks/useResource.js'
 import { useStore } from '../../contexts/StoreContext.jsx'
@@ -104,82 +104,4 @@ export function ManageReviews() {
     </li>)}</ul> : <Empty title="Chưa có đánh giá" />}
     <Pagination meta={meta} onPage={setPage} />
   </>}</Resource></Page>
-}
-
-export function ManageBanners() {
-  const path = '/admin/shopping/banners'
-  const [page, setPage] = useState(1)
-  const [editing, setEditing] = useState(null)
-  const [pending, setPending] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [preview, setPreview] = useState('')
-  const imageField = useRef(null)
-  const request = useResource(path, { page })
-  const { notify } = useStore()
-
-  async function upload(event) {
-    const file = event.target.files[0]
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) {
-      notify('Ảnh banner tối đa 5 MiB.', 'warning')
-      event.target.value = ''
-      return
-    }
-    const body = new FormData()
-    body.append('images', file)
-    setUploading(true)
-    try {
-      const { data } = await api.post('/admin/uploads/images', body, { timeout: 150000 })
-      imageField.current.value = data[0].imageUrl
-      setPreview(data[0].imageUrl)
-    } catch (error) { notify(error.message, 'error') } finally { setUploading(false) }
-  }
-
-  async function submit(event) {
-    event.preventDefault()
-    const data = new FormData(event.currentTarget)
-    const body = { title: data.get('title'), imageUrl: data.get('imageUrl'), link: data.get('link'),
-      sortOrder: Number(data.get('sortOrder')), isActive: data.has('isActive') }
-    setPending(true)
-    try {
-      if (editing.id) await api.put(path + '/' + editing.id, body)
-      else await api.post(path, body)
-      setEditing(null)
-      request.reload()
-    } catch (error) { notify(error.fields?.[0]?.message ?? error.message, 'error') } finally { setPending(false) }
-  }
-  async function remove(id) {
-    setPending(true)
-    try {
-      await api.delete(path + '/' + id)
-      if (page > 1 && request.data.length === 1) setPage(page - 1)
-      else request.reload()
-      if (editing?.id === id) setEditing(null)
-    } catch (error) { notify(error.message, 'error') } finally { setPending(false) }
-  }
-  function open(banner) { setPreview(banner.imageUrl ?? ''); setEditing(banner) }
-  return <Page title="Banner cửa hàng" actions={<button type="button" className="outline" disabled={uploading} onClick={() => open({})}>Thêm banner</button>}>
-    {editing && <form key={editing.id ?? 'new'} className="panel form-stack" onSubmit={submit}>
-      <label className="field">Tiêu đề<input name="title" defaultValue={editing.title} minLength="2" maxLength="120" required /></label>
-      <label className="field">URL ảnh<input ref={imageField} name="imageUrl" defaultValue={editing.imageUrl}
-        onBlur={event => setPreview(event.target.value.trim())} maxLength="2048" required /></label>
-      <label className="field">Tải ảnh banner<input type="file" accept="image/jpeg,image/png,image/webp" onChange={upload} disabled={uploading || pending} /></label>
-      {/^(https:\/\/|\/(?!\/))/.test(preview) && <img src={preview} alt="Xem trước banner" className="aspect-video w-full max-w-lg rounded-xl object-cover" />}
-      <label className="field">Đường dẫn trong cửa hàng<input name="link" defaultValue={editing.link ?? '/products'} maxLength="2048" required /></label>
-      <label className="field">Thứ tự<input name="sortOrder" type="number" min="0" max="10000" defaultValue={editing.sortOrder ?? 100} required /></label>
-      <label><input name="isActive" type="checkbox" defaultChecked={editing.isActive ?? true} /> Đang hiển thị</label>
-      <div className="button-row"><button className="solid" disabled={pending || uploading}>Lưu banner</button>
-        <button type="button" className="outline" disabled={uploading} onClick={() => setEditing(null)}>Đóng</button></div>
-    </form>}
-    <Resource request={request}>{(items, meta) => <>
-      {items.length ? <ul className="form-stack">{items.map(item => <li key={item.id} className="panel form-stack">
-        <strong>{item.title}</strong><p>{item.link} · Thứ tự {item.sortOrder} · {item.isActive ? 'Hiện' : 'Ẩn'}</p>
-        <div className="button-row">
-          <button className="outline" type="button" disabled={uploading} onClick={() => open(item)}>Sửa</button>
-          <ConfirmButton disabled={pending || uploading} message="Xóa banner này?" onConfirm={() => remove(item.id)}>Xóa</ConfirmButton>
-        </div>
-      </li>)}</ul> : <Empty title="Chưa có banner" />}
-      <Pagination meta={meta} onPage={setPage} />
-    </>}</Resource>
-  </Page>
 }

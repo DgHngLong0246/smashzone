@@ -95,25 +95,6 @@ function Handover({rows,reload}){
  <Input name="method" label="Bàn giao" options={methods}/><Input name="reference" required={false} label="Mã giao dịch (bắt buộc nếu chuyển khoản)"/>{note}
  </Action>
 }
-function Reports({rows,drivers}){
- const [unit,set]=useState('day')
- const groups={}
- for(const s of rows){
-   let day=dateKey(s.deliveredAt||s.updatedAt)
-   if(unit==='month')day=day.slice(0,7)
-   if(unit==='week'){const d=new Date(day);d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);day=d.toISOString().slice(0,10)}
-   const g=groups[day]??={ok:0,fail:0}
-   if(s.status==='DELIVERED')g.ok++
-   if(s.status==='FAILED')g.fail++
- }
- return <><h2>Hiệu suất theo trạng thái hiện tại</h2>
- <Input name="unit" label="Kỳ báo cáo" onChange={e=>set(e.target.value)} options={{day:'Ngày',week:'Tuần',month:'Tháng'}}/>
- {Object.entries(groups).sort().reverse().map(([k,g])=><div key={k}>{k} · {g.ok} thành công · {g.fail} thất bại
- <div style={{background:'#ef9467',borderRadius:8}}><div className="bar" style={{width:100*g.ok/Math.max(1,g.ok+g.fail)+'%'}}/></div></div>)}
- <h2>Xếp hạng theo số đơn giao thành công</h2>
- {drivers.map(d=>({d,list:rows.filter(s=>s.driverId===d.id)})).sort((a,b)=>performance(b.list)['Thành công']-performance(a.list)['Thành công']).map(({d,list},i)=><section className="panel" key={d.id}><h3>{i+1}. {d.user.name}</h3><Metrics data={performance(list)}/></section>)}</>
-}
-
 function Board({data,page,admin,id,reload}){
  const {drivers,ready,shipments,bills}=data
  const [filter,set]=useState({})
@@ -122,13 +103,13 @@ function Board({data,page,admin,id,reload}){
  const [print,choose]=useState('')
  const change=k=>e=>{set({...filter,[k]:e.target.value});jump(1);select([])}
  const toggle=id=><input aria-label="Chọn đơn" type="checkbox" checked={selected.includes(id)} onChange={e=>select(e.target.checked?[...selected,id]:selected.filter(x=>x!==id))}/>
- const cash=page==='settlements', people=page==='drivers', failed=page==='failed'
+ const cash=page==='settlements', people=page==='drivers'
  const q=filter.search?.trim().toLowerCase()||''
  const matches=value=>value.toLowerCase().includes(q)
  const rows=shipments.filter(s=>{
-   const date=dateKey(cash?s.collection?.collectedAt||s.assignedAt:page==='performance'?s.deliveredAt||s.updatedAt:s.assignedAt)
+   const date=dateKey(cash?s.collection?.collectedAt||s.assignedAt:s.assignedAt)
    return (!id||s.id===id)&&(!filter.driver||s.driverId===filter.driver)&&(!filter.start||date>=filter.start)&&(!filter.end||date<=filter.end)&&
-   (id||page!=='orders'||active(s))&&(page!=='history'||!active(s))&&(!cash||s.collection)&&(!failed||['FAILED','RETURNING','HANDOVER','RETURNED','RESCHEDULED'].includes(s.status))&&
+   (id||page!=='orders'||active(s))&&(page!=='history'||!active(s))&&(!cash||s.collection)&&
    (!filter.status||(cash?s.collection.status:s.status)===filter.status)&&matches([s.tracking,s.order.orderCode,s.order.phone,s.order.recipientName,drivers.find(d=>d.id===s.driverId)?.user.name].join(' '))
  }).sort((a,b)=>(filter.order==='asc'?1:-1)*a.assignedAt.localeCompare(b.assignedAt))
  const choice=rows.filter(s=>selected.includes(s.id))
@@ -137,7 +118,7 @@ function Board({data,page,admin,id,reload}){
  const stats={...performance(shipments),'Phân công hôm nay':shipments.filter(s=>dateKey(s.assignedAt)===today).length,'Chờ nhận':count('ASSIGNED'),'Đang giao':count('IN_TRANSIT'),'Hẹn lại':count('RESCHEDULED')}
  if(!page)return <><h1>Ca giao hàng</h1><Metrics data={stats}/><Link className="solid" to="/shipper/orders">Xem đơn được phân công</Link></>
  if(id)return rows.length?<Parcel s={rows[0]} detail data={data} reload={reload}/>:<Empty title="Không tìm thấy vận đơn"/>
- const names={delivery:'Điều phối giao hàng',orders:'Đơn giao hàng',settlements:'Đối soát COD',failed:'Giao thất bại và hoàn kho',performance:'Báo cáo vận chuyển',drivers:'Quản lý Shipper',history:'Lịch sử giao hàng'}
+ const names={delivery:'Điều phối giao hàng',orders:'Đơn giao hàng',settlements:'Đối soát COD',drivers:'Quản lý Shipper',history:'Lịch sử giao hàng'}
  const filtered=drivers.filter(d=>matches([d.user.name,d.user.phone,d.code,d.user.email].join(' '))&&(!filter.work||filter.work===(d.user.isActive&&d.working?'yes':'no')))
  const pageRows=rows.slice((index-1)*10,index*10)
  const driverName=s=>drivers.find(d=>d.id===s.driverId)?.user.name
@@ -157,7 +138,7 @@ function Board({data,page,admin,id,reload}){
  {people?<Input name="work" label="Làm việc" options={{'':'Tất cả',yes:'Nhận phân công',no:'Tạm dừng'}} onChange={change('work')}/>:<>
  {admin&&<Input name="driver" label="Shipper" onChange={change('driver')} options={{'':'Tất cả',...Object.fromEntries(drivers.map(d=>[d.id,d.user.name]))}}/>}
  <Input name="status" label="Trạng thái" onChange={change('status')} options={{'':'Tất cả',...Object.fromEntries((cash?['PENDING','DISPUTED','SETTLED']:Object.keys(stages).slice(0,10)).map(k=>[k,stages[k]]))}}/>
- <Input label={cash?'Thu từ ngày':page==='performance'?'Giao / cập nhật từ':'Phân công từ'} name="start" type="date" onChange={change('start')} required={false}/>
+ <Input label={cash?'Thu từ ngày':'Phân công từ'} name="start" type="date" onChange={change('start')} required={false}/>
  <Input label="Đến ngày" name="end" type="date" onChange={change('end')} required={false}/>
  <Input label="Thứ tự" name="order" onChange={change('order')} options={{desc:'Mới nhất',asc:'Cũ nhất'}}/></>}
  </section>
@@ -168,7 +149,7 @@ function Board({data,page,admin,id,reload}){
  <Metrics data={performance(list)}/><details><summary>Lịch sử vận đơn</summary>{list.map(s=><p key={s.id}>{s.tracking} · {stages[s.status]}</p>)}</details>
  <div className="button-row"><DriverForm driver={d} reload={reload}/>
  <Action title={d.user.isActive?'Khóa':'Mở khóa'} method="patch" path={'/admin/users/'+d.id+'/status'} body={()=>({isActive:!d.user.isActive})} reload={reload}>{d.user.name}</Action></div></article>})}</>:
- page==='performance'?<Reports rows={rows} drivers={drivers}/>:<>
+ <>
  {cash&&<div className="button-row">
  {admin&&<Handover key={selected.join()} rows={choice} reload={reload}/>}
  <button className="outline" onClick={()=>exportCsv([['Mã đơn','Vận đơn','Shipper','Ngày thu','Phải thu','Đã thu','Đã tất toán','Trạng thái'],...rows.map(s=>[s.order.orderCode,s.tracking,driverName(s),dateKey(s.collection.collectedAt),s.collection.expected,s.collection.amount,s.collection.status==='SETTLED'?s.collection.amount:0,stages[s.collection.status]])])}>Xuất CSV</button></div>}

@@ -237,11 +237,9 @@ function CheckoutForm({ user }) {
             <legend>Phương thức thanh toán</legend>
             <label className="payment"><input type="radio" value="COD" {...register('paymentMethod')} /><Banknote size={22} aria-hidden="true" />
               <span><strong>COD</strong><small>Thanh toán khi nhận hàng</small></span></label>
-            {methods.data?.vnpay && <label className="payment"><input type="radio" value="VNPAY" {...register('paymentMethod')} />
+            <label className="payment"><input type="radio" value="VNPAY" disabled />
               <img src="/images/vnpay.svg" width="72" height="22" alt="" />
-              <span><strong>VNPAY</strong><small>{methods.data.vnpaySandbox
-                ? 'Chế độ thử nghiệm · Chỉ dùng thẻ test, không nhập thông tin thẻ thật.'
-                : 'Thanh toán trực tuyến qua cổng VNPAY'}</small></span></label>}
+              <span><strong>VNPAY</strong><small>Tạm thời chưa hỗ trợ thanh toán qua VNPAY</small></span></label>
             {methods.data?.vietqr && <label className="payment"><input type="radio" value="VIETQR" {...register('paymentMethod')} />
               <span><strong>Chuyển khoản VietQR</strong><small>Quét mã trong chi tiết đơn. Cửa hàng xác nhận sau khi nhận tiền.</small></span></label>}
             {errors.paymentMethod && <p className="form-error" role="alert">{errors.paymentMethod.message}</p>}

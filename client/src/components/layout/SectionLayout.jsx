@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
   LayoutDashboard, Package, ShoppingBag, Users, Grid2X2, Tags, Ticket, Star,
-  Image, UserRound, Settings, Heart, MapPin, PanelLeftClose, PanelLeftOpen,
+  UserRound, Settings, Heart, MapPin, PanelLeftClose, PanelLeftOpen,
 } from 'lucide-react'
 
 const icons = {
   admin: LayoutDashboard, products: Package, orders: ShoppingBag, users: Users,
-  categories: Grid2X2, brands: Tags, coupons: Ticket, reviews: Star, banners: Image,
+  categories: Grid2X2, brands: Tags, coupons: Ticket, reviews: Star,
   account: UserRound, settings: Settings, wishlist: Heart, addresses: MapPin,
 }
 

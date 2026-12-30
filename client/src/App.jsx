@@ -37,7 +37,6 @@ const Wishlist = lazy(() => import('./pages/user/Shopping.jsx').then(module => (
 const Addresses = lazy(() => import('./pages/user/Shopping.jsx').then(module => ({ default: module.Addresses })))
 const ManageCoupons = lazy(() => import('./pages/admin/ManageShopping.jsx').then(module => ({ default: module.ManageCoupons })))
 const ManageReviews = lazy(() => import('./pages/admin/ManageShopping.jsx').then(module => ({ default: module.ManageReviews })))
-const ManageBanners = lazy(() => import('./pages/admin/ManageShopping.jsx').then(module => ({ default: module.ManageBanners })))
 
 const accountLinks = [
   ['/account', 'Hồ sơ'], ['/account/orders', 'Đơn hàng'], ['/account/settings', 'Cài đặt'],
@@ -48,9 +47,8 @@ const adminLinks = [
   ['/admin/users', 'Người dùng'], ['/admin/categories', 'Danh mục'], ['/admin/brands', 'Thương hiệu'],
   ['/admin/promotions', 'Giá vốn & ưu đãi'], ['/admin/coupons', 'Mã ưu đãi'], ['/admin/reviews', 'Đánh giá'],
   ['/admin/drivers','Quản lý Shipper'], ['/admin/delivery','Quản lý vận chuyển'],
-  ['/admin/settlements','Đối soát COD'], ['/admin/failed','Đơn giao thất bại'],
-  ['/admin/returns','Đổi trả và hoàn hàng'], ['/admin/performance','Báo cáo vận chuyển'], ['/admin/activity','Nhật ký xử lý'],
-  ['/admin/banners', 'Banner'],
+  ['/admin/settlements','Đối soát COD'],
+  ['/admin/returns','Đổi trả và hoàn hàng'], ['/admin/activity','Nhật ký xử lý'],
 ]
 
 export default function App() {
@@ -101,7 +99,7 @@ function Workspace(){
               <Route element={<AdminRoute />}>
                 <Route path="admin" element={<SectionLayout label="Quản trị" links={adminLinks} />}>
                   <Route index element={<Dashboard />} />
-                  {["drivers","delivery","settlements","failed","returns","performance","activity"].map(page=><Route key={page} path={page} element={<Delivery key={page}/>}/>)}
+                  {["drivers","delivery","settlements","returns","activity"].map(page=><Route key={page} path={page} element={<Delivery key={page}/>}/>)}
                   <Route path="products" element={<ManageProducts />} />
                   <Route path="products/new" element={<ProductEditor />} />
                   <Route path="products/:id/edit" element={<ProductEditor />} />
@@ -113,7 +111,6 @@ function Workspace(){
                   <Route path="promotions" element={<Promotions />} />
                   <Route path="coupons" element={<ManageCoupons />} />
                   <Route path="reviews" element={<ManageReviews />} />
-                  <Route path="banners" element={<ManageBanners />} />
                 </Route>
               </Route>
             </Route>

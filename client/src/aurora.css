@@ -88,34 +88,6 @@
   .header-row .brand { font-size: 1.3rem; }
 }
 
-/* Hero and storefront sections */
-.hero-flight {
-  position: absolute;
-  width: 23%;
-  top: 8%;
-  left: 42%;
-  color: #98fff5;
-  opacity: .8;
-  pointer-events: none;
-  z-index: 1;
-}
-.home-hero-copy em {
-  white-space: nowrap;
-  color: var(--hero-accent);
-  background: linear-gradient(100deg, #6fffe0, #97edff 55%, #ffc2f0);
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  padding-right: .12em;
-}
-@media (max-width: 1023px) { .hero-flight { top: 2%; left: 45%; width: 18%; } }
-@media (max-width: 767px) { .hero-flight { left: auto; right: 1rem; width: 16%; } }
-@media (max-width: 400px) {
-  .hero-flight { display: none; }
-  .home-hero-copy { padding: 1rem; }
-  .home-hero-copy h1 { font-size: 8.2vw; }
-  .home-hero .cta { padding: .75rem 1rem; font-size: .9rem; }
-}
-
 .store-section { position: relative; isolation: isolate; --tint: var(--lavender); --ink: var(--color-accent); }
 [data-tone="cyan"] { --tint: var(--sky); --ink: var(--cyan); }
 [data-tone="peach"] { --tint: var(--peach); --ink: var(--orange); }
@@ -184,7 +156,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .aurora::before { animation: drift 23s ease-in-out infinite alternate; }
   .aurora > svg { animation: float-icon 27s ease-in-out infinite alternate; }
-  .hero-flight, .store-title .lucide-sparkles { animation: glint 6s ease-in-out infinite; }
+  .store-title .lucide-sparkles { animation: glint 6s ease-in-out infinite; }
   .site-header nav :is(a,summary):hover > svg:first-child,
   .actions a:hover > svg, [aria-pressed="true"] .lucide-heart { animation: bounce-icon .26s ease; }
   .cart-icon .cart-added { animation: shake-bag .28s ease-in-out; }
@@ -192,7 +164,4 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .product-card:hover .product-photo img, .brand-grid a:hover { transform: none; }
-}
-@media (forced-colors: active) {
-  .home-hero-copy em { -webkit-text-fill-color: currentColor; }
 }

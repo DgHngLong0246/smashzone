@@ -9,15 +9,6 @@
     <style>html { background: #F8FAFC } html[data-theme="dark"] { background: #0F172A }</style>
     <script>
       (() => {
-        if (location.pathname === '/') {
-          const hero = document.createElement('link')
-          hero.rel = 'preload'
-          hero.as = 'image'
-          hero.imageSrcset = '/images/hero-720.webp 720w, /images/hero-1280.webp 1280w'
-          hero.imageSizes = '(max-width: 760px) 100vw, 65vw'
-          hero.fetchPriority = 'high'
-          document.head.appendChild(hero)
-        }
         let preference
         try { preference = localStorage.getItem('smashzone-theme') } catch {}
         const mode = ['light', 'dark'].includes(preference) ? preference : 'system'
